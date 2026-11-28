@@ -4403,7 +4403,7 @@ ${[marks, line].filter(Boolean).join("\n")}
         .map(
           (g) => `
         <div class="exp-tile">
-          <div class="exp-tile__lbl">זוג ${g.id} — ${esc(g.members.join(", "))}</div>
+          <div class="exp-tile__lbl">${esc(groupName(g))}</div>
           <div class="exp-tile__val">${ils(g.paid)}</div>
           <div class="exp-tile__sub">חלק הוגן ${ils(g.fairShare)} · ${
             g.balance >= 0 ? "זכאי ל" : "חייב "
@@ -4421,12 +4421,12 @@ ${[marks, line].filter(Boolean).join("\n")}
         t.transfers
           .map(
             (tr) =>
-              `זוג ${tr.from.id} (${esc(tr.from.members.join(" ו"))}) מעביר
+              `${esc(groupName(tr.from))} מעבירים
                <strong>${ils2(tr.amount)}</strong>
-               לזוג ${tr.to.id} (${esc(tr.to.members.join(" ו"))})`
+               ל${esc(groupName(tr.to))}`
           )
           .join(" · ")
-      : `<strong>מאוזן.</strong> אין צורך בהעברה בין הזוגות.`;
+      : `<strong>מאוזן.</strong> אין צורך בהעברה בין החבורות.`;
 
     /* --- טבלה --- */
     const sorted = [...state.expenses].sort((a, b) =>
@@ -4924,6 +4924,278 @@ ${[marks, line].filter(Boolean).join("\n")}
     closeTrips();
   }
 
+  /* ==================================================================== */
+  /*  מי בטיול                                                            */
+  /* ==================================================================== */
+
+  /**
+   * יוצר בשרת את החבורות שהוקלדו באשף.
+   *
+   * החבורה הראשונה כבר נוצרה — השרת מייצר אותה יחד עם הטיול ונותן לה
+   * ניהול. כאן נוצרות רק האורחות, וכל אחת מקבלת טוקן משלה. השליחה
+   * עצמה נעשית אחר כך, ממסך המשתתפים, כי היא פעולה של המכשיר.
+   */
+  async function makeGuests(tripId, guests) {
+    if (!tripId || !guests?.length) return 0;
+    await TripStore.pushed();
+    let made = 0;
+    for (const g of guests) {
+      try { await TripMe.saveParty(tripId, g); made++; }
+      catch { /* חבורה אחת שנכשלה אינה מפילה את השאר */ }
+    }
+    return made;
+  }
+
+  /**
+   * החבורה היא יחידת ההשתתפות: זוג או יחיד.
+   *
+   * ── למה חבורה ולא אדם ──
+   * בני זוג חולקים ארנק, קישור וטלפון שמונח על השולחן. זהות נפרדת לכל
+   * אחד מהם הייתה מייצרת שתי כניסות למי שהוא אחד, ומפצלת את הקיזוז
+   * שכבר עובד לפי קבוצה.
+   *
+   * ── מה מוצג למי ──
+   * הרשימה גלויה לכולם: מי שנוסע יחד יודע עם מי. הקישורים האישיים
+   * מגיעים מהשרת **רק למנהל**, כי קישור הוא מפתח, ולא שם.
+   */
+
+  let people = { tripId: null, role: null, parties: [], meId: null, err: "", busy: false };
+  let addKind = null;              // "couple" | "single" כשטופס ההוספה פתוח
+
+  async function openPeople(id) {
+    const tripId = id || TripStore.activeId();
+    const doc = TripStore.list().find((t) => t.id === tripId);
+    if (!tripId) return;
+
+    people = { tripId, role: TripMe.role(tripId), parties: [], meId: null, err: "", busy: true };
+    addKind = null;
+    $("#tripsPicker").hidden = true;
+    $("#tripsWizard").hidden = true;
+    $("#tripsPeople").hidden = false;
+    overlay().hidden = false;
+    paintPeople(doc);
+
+    try {
+      const body = await TripMe.parties(tripId);
+      people = { ...people, role: body.role, parties: body.parties || [], meId: body.meId, busy: false };
+    } catch (err) {
+      people = { ...people, busy: false, err: err.message || "טעינת המשתתפים נכשלה" };
+    }
+    paintPeople(doc);
+  }
+
+  function closePeople() {
+    $("#tripsPeople").hidden = true;
+    $("#tripsPicker").hidden = false;
+    renderTripList();
+  }
+
+  const KIND_ICON = { couple: "👫", single: "🧍" };
+
+  function paintPeople(doc) {
+    const box = $("#tripsPeople");
+    if (!box) return;
+    const title = doc?.meta?.title || TripStore.active()?.meta?.title || "הטיול";
+    const admin = people.role === "admin";
+
+    box.innerHTML = `
+      <div class="ov-head">
+        <h2>👥 מי בטיול</h2>
+        <button class="icon-btn" data-pp-close aria-label="סגירה">✕</button>
+      </div>
+      <p class="pp__trip">${esc(title)}</p>
+
+      ${people.err ? `<p class="wiz__err">${esc(people.err)}</p>` : ""}
+      ${people.busy ? '<p class="muted sm">טוען…</p>' : ""}
+
+      <div class="pp__list">
+        ${people.parties.map((x) => partyRow(x, admin)).join("")}
+      </div>
+
+      ${admin ? addHTML() : `<p class="pp__note">
+          רק מנהל הטיול מזמין משתתפים ומשנה את המסלול. כל השאר —
+          העוזר, ההמרה, החבר, ההוצאות והמסמכים — פתוחים לכולם.</p>`}
+    `;
+  }
+
+  function partyRow(x, admin) {
+    const me = x.id === people.meId;
+    const bits = [
+      x.role === "admin" ? '<span class="pp__tag is-admin">מנהל</span>' : "",
+      me ? '<span class="pp__tag">אתה</span>' : "",
+      x.joinedAt ? '<span class="pp__tag is-in">הצטרפו</span>'
+                 : '<span class="pp__tag is-wait">טרם הצטרפו</span>',
+    ].filter(Boolean).join("");
+
+    const contact = [x.email, x.phone].filter(Boolean).join(" · ");
+
+    return `
+      <div class="pp__row">
+        <span class="pp__who">${KIND_ICON[x.kind] || "👤"}</span>
+        <div class="pp__body">
+          <b>${esc(x.label || (x.kind === "single" ? "יחיד" : "זוג") + " " + x.no)}</b>
+          <span class="pp__tags">${bits}</span>
+          ${contact ? `<span class="pp__contact">${esc(contact)}</span>` : ""}
+        </div>
+        ${admin ? `<div class="pp__acts">
+          ${x.token ? `<button class="btn btn--sm btn--primary" data-pp-send="${esc(x.id)}"
+               title="הכנת ההזמנה לשליחה">${x.joinedAt ? "שליחה שוב" : "שליחת הזמנה"}</button>` : ""}
+          ${x.role === "admin"
+            ? (me ? "" : `<button class="btn btn--sm" data-pp-role="${esc(x.id)}" data-to="member"
+                   title="הורדת הרשאת מנהל">הורדת ניהול</button>`)
+            : `<button class="btn btn--sm" data-pp-role="${esc(x.id)}" data-to="admin"
+                   title="גם הם יוכלו לשנות את המסלול">הפיכה למנהל</button>`}
+          ${me ? "" : `<button class="btn btn--sm btn--danger" data-pp-del="${esc(x.id)}"
+               title="הסרה מהטיול">הסרה</button>`}
+        </div>` : ""}
+      </div>`;
+  }
+
+  function addHTML() {
+    if (!addKind) {
+      return `<div class="pp__add">
+          <button class="btn btn--sm" data-pp-add="couple">➕ זוג</button>
+          <button class="btn btn--sm" data-pp-add="single">➕ יחיד</button>
+        </div>`;
+    }
+    const isCouple = addKind === "couple";
+    return `
+      <form class="pp__form" data-pp-form>
+        <h3>${isCouple ? "👫 זוג חדש" : "🧍 משתתף יחיד"}</h3>
+        <label>איך לקרוא להם
+          <input type="text" data-pp-label required
+                 placeholder="${isCouple ? "חזי ושרון" : "דני"}" />
+        </label>
+        <label>מייל
+          <input type="email" data-pp-email placeholder="name@example.com" />
+        </label>
+        <label>נייד
+          <input type="tel" data-pp-phone placeholder="054-0000000" inputmode="tel" />
+        </label>
+        <p class="pp__note">
+          הכתובת היא לאן שולחים את הקישור. <b>הקישור עצמו הוא המפתח</b> —
+          מי שמחזיק בו נכנס לטיול, ולכן שלחו אותו רק למי שהוא מיועד לו.
+        </p>
+        <div class="pp__form-acts">
+          <button type="button" class="btn btn--sm" data-pp-cancel>ביטול</button>
+          <button type="submit" class="btn btn--sm btn--primary">הוספה</button>
+        </div>
+      </form>`;
+  }
+
+  /**
+   * שליחת ההזמנה.
+   *
+   * האפליקציה אינה שולחת מיילים בעצמה. שרת דואר כדי לשלוח שלוש הזמנות
+   * בשנה הוא מחיר שלא שווה אותו, ולכן היא מכינה את ההודעה ומוסרת אותה
+   * למכשיר: בטלפון זה גיליון השיתוף — וואטסאפ, SMS, מייל, מה שמותקן —
+   * ובמחשב זה פתיחת מייל או העתקה.
+   */
+  async function sendInvite(x) {
+    const doc = TripStore.list().find((t) => t.id === people.tripId);
+    const title = doc?.meta?.title || "הטיול";
+    const link = TripMe.linkFor(x.token);
+    const text = `הוזמנתם לטיול "${title}". הקישור האישי שלכם:\n${link}`;
+
+    if (navigator.share) {
+      try { await navigator.share({ title: `הזמנה לטיול ${title}`, text }); return; }
+      catch { /* המשתמש ביטל, או שהגיליון לא נפתח — ממשיכים לחלופות */ }
+    }
+    if (x.email) {
+      location.href = `mailto:${encodeURIComponent(x.email)}?subject=${
+        encodeURIComponent(`הזמנה לטיול ${title}`)}&body=${encodeURIComponent(text)}`;
+      return;
+    }
+    if (x.phone) {
+      location.href = `sms:${x.phone.replace(/[^\d+]/g, "")}?&body=${encodeURIComponent(text)}`;
+      return;
+    }
+    try { await navigator.clipboard.writeText(link); toast("הקישור הועתק"); }
+    catch { prompt("הקישור האישי:", link); }
+  }
+
+  /* ---- מימוש קישור הזמנה שהגיע מבחוץ ---- */
+
+  /**
+   * הצטרפות דרך קישור.
+   *
+   * מחזיר את כל הטיול כפי שהוא עכשיו, ולא הודעה — מי שנכנס אמור לראות
+   * את הטיול כמו כולם באותו רגע, בלי שלב ביניים של אפליקציה ריקה.
+   */
+  async function acceptInvite(token) {
+    try {
+      const body = await TripMe.join(token);
+      const doc = { ...body.trip.doc, id: body.trip.id, updatedAt: body.trip.updatedAt };
+      TripStore.adopt(doc);
+      return doc;
+    } catch (err) {
+      alert(err.message || "ההצטרפות נכשלה");
+      return null;
+    }
+  }
+
+  function askForLink() {
+    const raw = prompt("הדביקו כאן את קישור ההזמנה שקיבלתם:");
+    if (!raw) return;
+    let token = raw.trim();
+    try { token = new URL(raw, location.href).searchParams.get("join") || token; } catch { /* לא URL */ }
+    acceptInvite(token).then((doc) => { if (doc) location.replace(location.pathname); });
+  }
+
+  /* ---- החיווט ---- */
+
+  $("#tripsPeople").addEventListener("click", async (e) => {
+    if (e.target.closest("[data-pp-close]")) return closePeople();
+
+    const add = e.target.closest("[data-pp-add]");
+    if (add) { addKind = add.dataset.ppAdd; return paintPeople(); }
+    if (e.target.closest("[data-pp-cancel]")) { addKind = null; return paintPeople(); }
+
+    const send = e.target.closest("[data-pp-send]");
+    if (send) {
+      const x = people.parties.find((q) => q.id === send.dataset.ppSend);
+      if (x) await sendInvite(x);
+      return;
+    }
+
+    const role = e.target.closest("[data-pp-role]");
+    if (role) {
+      const x = people.parties.find((q) => q.id === role.dataset.ppRole);
+      if (!x) return;
+      try {
+        await TripMe.saveParty(people.tripId, { ...x, role: role.dataset.to });
+        return openPeople(people.tripId);
+      } catch (err) { people.err = err.message; return paintPeople(); }
+    }
+
+    const del = e.target.closest("[data-pp-del]");
+    if (del) {
+      const x = people.parties.find((q) => q.id === del.dataset.ppDel);
+      if (!x || !confirm(`להסיר את ${x.label || "החבורה"} מהטיול? הקישור שלהם יפסיק לעבוד.`)) return;
+      try {
+        await TripMe.removeParty(people.tripId, x.id);
+        return openPeople(people.tripId);
+      } catch (err) { people.err = err.message; return paintPeople(); }
+    }
+  });
+
+  $("#tripsPeople").addEventListener("submit", async (e) => {
+    const form = e.target.closest("[data-pp-form]");
+    if (!form) return;
+    e.preventDefault();
+    const label = form.querySelector("[data-pp-label]").value.trim();
+    const email = form.querySelector("[data-pp-email]").value.trim();
+    const phone = form.querySelector("[data-pp-phone]").value.trim();
+    if (!label) return;
+    try {
+      await TripMe.saveParty(people.tripId, { label, kind: addKind, email, phone });
+      addKind = null;
+      return openPeople(people.tripId);
+    } catch (err) { people.err = err.message; return paintPeople(); }
+  });
+
+  $("#joinTripBtn").addEventListener("click", askForLink);
+
   /* ---------------------------- מסך הפתיחה ---------------------------- */
 
   const overlay = () => $("#tripsOverlay");
@@ -4958,14 +5230,22 @@ ${[marks, line].filter(Boolean).join("\n")}
               <span class="trip-row__meta">${esc(meta)}</span>
             </button>
             ${t.id === activeId ? '<span class="trip-row__badge">פעיל</span>' : ""}
+            ${TripMe.role(t.id) === "member"
+              ? '<span class="trip-row__badge is-guest">צפייה</span>' : ""}
+            <button class="trip-row__del" data-people="${esc(t.id)}" type="button"
+                    title="מי בטיול, והזמנות" aria-label="מי בטיול">👥</button>
             <button class="trip-row__del" data-edit-trip="${esc(t.id)}" type="button"
                     title="תאריכים ומספר ימים" aria-label="עריכת תאריכים">📆</button>
-            <button class="trip-row__del" data-del="${esc(t.id)}" type="button"
-                    title="מחיקת הטיול" aria-label="מחיקת הטיול">🗑️</button>
+            ${TripMe.role(t.id) === "member" ? "" : `<button class="trip-row__del" data-del="${esc(t.id)}" type="button"
+                    title="מחיקת הטיול" aria-label="מחיקת הטיול">🗑️</button>`}
           </div>
           <div class="trip-edit" data-editor-trip="${esc(t.id)}" hidden></div>`;
       })
-      .join("") || '<p class="muted" style="padding:8px 4px">אין עדיין טיולים. צרו את הראשון.</p>';
+      .join("") || `<div class="trip-empty">
+          <p><b>אין כאן עדיין אף טיול.</b></p>
+          <p class="muted sm">פתחו טיול חדש — ותוכלו להזמין אליו זוגות ויחידים —
+             או הצטרפו לטיול קיים עם קישור שקיבלתם.</p>
+        </div>`;
   }
 
   /**
@@ -5081,6 +5361,9 @@ ${[marks, line].filter(Boolean).join("\n")}
   });
 
   $("#tripsList").addEventListener("click", (e) => {
+    const who = e.target.closest("[data-people]");
+    if (who) { openPeople(who.dataset.people); return; }
+
     const edit = e.target.closest("[data-edit-trip]");
     if (edit) { openTripEditor(edit.dataset.editTrip); return; }
 
@@ -5126,6 +5409,33 @@ ${[marks, line].filter(Boolean).join("\n")}
    * טיול שנוצר לפני השלב הזה אינו נושא stage, והוא נחשב סגור: הוא כבר
    * תוכנן, ולא נכון להחזיר אותו לתכנון בלי שביקשו.
    */
+  /**
+   * האם מותר למכשיר הזה לשנות את המסלול.
+   *
+   * ברירת המחדל היא כן, ו"לא" נאמר רק כשידוע בוודאות שאני חבר ולא
+   * מנהל — ראו TripMe.canEdit. האכיפה האמיתית היא בשרת: POST על מסמך
+   * טיול קיים נדחה למי שאינו מנהל. מה שכאן הוא כדי לא להציע למשתמש
+   * פעולה שתיכשל, ולא במקום האכיפה.
+   */
+  const mayEdit = () => !TRIP || TripMe.canEdit(TRIP.id);
+
+  function denyEdit() {
+    toast("רק מנהל הטיול משנה את המסלול. אפשר לבקש ממנו הרשאת מנהל.");
+  }
+
+  /**
+   * איך קוראים לחבורה בקיזוז.
+   *
+   * קודם כתוב כאן "זוג 1" ו"זוג 2" קבועים, וזה היה שקר בטיול של זוג
+   * ושני חברים. השמות הם מה שהמשתמש הקליד, והם גם מה שהוא מזהה.
+   */
+  function groupName(g) {
+    const names = (g.members || []).filter(Boolean);
+    if (names.length >= 2) return names.join(" ו");
+    if (names.length === 1) return names[0];
+    return `חבורה ${g.id}`;
+  }
+
   function renderStage() {
     const bar = $("#stageBar");
     if (!bar) return;
@@ -5134,6 +5444,17 @@ ${[marks, line].filter(Boolean).join("\n")}
 
     bar.hidden = false;
     bar.className = `stage is-${stage}`;
+
+    /* חבר שאינו מנהל רואה את המצב, ולא את הכפתורים שמשנים אותו */
+    if (!mayEdit()) {
+      bar.innerHTML = `<span class="stage__txt">
+          <b>${planning ? "🛠️ הטיול בתכנון" : "✅ התכנון סגור"}</b>
+          המסלול נקבע על ידי מנהל הטיול. כל השאר פתוח לכם —
+          העוזר, ההמרה, החבר, ההוצאות והמסמכים.</span>
+        <button type="button" class="btn btn--sm" data-people-active>👥 מי בטיול</button>`;
+      return;
+    }
+
     bar.innerHTML = planning
       ? `<span class="stage__txt"><b>🛠️ הטיול בתכנון</b>
            ערכו, סדרו ובקשו שינויים מהעוזר. כשזה נראה טוב — סגרו את התכנון.</span>
@@ -5156,6 +5477,8 @@ ${[marks, line].filter(Boolean).join("\n")}
   }
 
   document.addEventListener("click", (e) => {
+    if (e.target.closest("[data-people-active]")) return openPeople(TripStore.activeId());
+
     const st = e.target.closest("[data-stage]");
     if (st) {
       const next = st.dataset.stage;
@@ -5187,7 +5510,7 @@ ${[marks, line].filter(Boolean).join("\n")}
     if (typeof TripWizard === "undefined") return;
     TripWizard.init({
       onCancel: openTrips,
-      onDone: (doc, info) => {
+      onDone: async (doc, info) => {
         if (!doc) return openTrips();
         TRIP = doc;
         state = load();
@@ -5195,6 +5518,12 @@ ${[marks, line].filter(Boolean).join("\n")}
         state.people = (doc.travellers || []).map((t) => ({ name: t.name, group: t.couple }));
         save();
         renderTrip();
+        /* הוזמנו חבורות באשף: יוצרים אותן ועוצרים במסך המשתתפים, כי
+           הצעד הבא הוא לשלוח להן את הקישור */
+        if (info?.guests?.length) {
+          const made = await makeGuests(doc.id, info.guests);
+          if (made) return openPeople(doc.id);
+        }
         closeTrips();
         window.scrollTo({ top: 0, behavior: "smooth" });
         if (info?.missed?.length) {
@@ -5317,7 +5646,12 @@ ${[marks, line].filter(Boolean).join("\n")}
 
   $("#dayList").addEventListener("click", (e) => {
     const edit = e.target.closest("[data-edit]");
-    if (edit) { e.stopPropagation(); openDayEditor(edit.dataset.edit); return; }
+    if (edit) {
+      e.stopPropagation();
+      if (!mayEdit()) return denyEdit();
+      openDayEditor(edit.dataset.edit);
+      return;
+    }
 
     const box = e.target.closest(".day-edit");
     if (!box) return;
@@ -5447,14 +5781,44 @@ ${[marks, line].filter(Boolean).join("\n")}
   /*  אתחול                                                               */
   /* ==================================================================== */
 
-  function init() {
+  async function init() {
+    /*
+     * קישור הזמנה קודם לכול.
+     *
+     * מי שפתח קישור מצפה לראות את הטיול, ולא את מסך הפתיחה. ההצטרפות
+     * מורידה את המסמך המלא לפני ש-TripStore נטען, ולכן הוא כבר שם
+     * כשהטעינה הרגילה מתחילה. הכתובת מנוקה מיד: טוקן אינו דבר שנשאר
+     * בהיסטוריית הדפדפן ובשורת הכתובת.
+     */
+    const invite = new URLSearchParams(location.search).get("join");
+    if (invite) {
+      applyTheme();
+      await acceptInvite(invite);
+      history.replaceState(null, "", location.pathname);
+    }
+
     // המאגר קודם: TRIP חייב להיות קיים לפני שאיזשהו רנדרר נוגע בו,
     // וגם לפני load() — מפתח האחסון המקומי נגזר ממזהה הטיול.
     TRIP = TripStore.init();
-    if (!TRIP) {                       // אין אף טיול — פותחים ישר באשף
+    if (!TRIP) {
+      /*
+       * פתיחה ראשונה: אין טיול, ולכן אין מה לרנדר ואין מה לקשור.
+       * מסך הפתיחה מציע את שתי הדרכים פנימה — לפתוח טיול, או להצטרף
+       * לאחד עם קישור. ברגע שנולד טיול טוענים מחדש: זה המסלול היחיד
+       * שמבטיח אפליקציה קשורה במלואה, ובאתר סטטי הוא מיידי.
+       */
       applyTheme();
       openTrips();
-      $("#newTripBtn").click();
+      if (typeof TripWizard !== "undefined") {
+        TripWizard.init({
+          onCancel: openTrips,
+          onDone: async (doc, info) => {
+            if (!doc) return openTrips();
+            await makeGuests(doc.id, info?.guests);
+            location.reload();
+          },
+        });
+      }
       return;
     }
     state = load();

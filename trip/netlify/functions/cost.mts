@@ -1,6 +1,7 @@
 import type { Config } from "@netlify/functions";
 import { getDatabase } from "@netlify/database";
 import { json, fail, parseCostOverrides, tripIdOf, NO_TRIP } from "../lib/shared.mts";
+import { denyUnlessMember } from "../lib/access.mts";
 
 /**
  * PUT /api/cost
@@ -31,6 +32,9 @@ export default async (req: Request) => {
   if (typeof overrides === "string") return fail(overrides, 422);
 
   const db = getDatabase();
+  const denied = await denyUnlessMember(db, req, trip);
+  if (denied) return denied;
+
   const client = await db.pool.connect();
   try {
     await client.query("BEGIN");

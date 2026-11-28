@@ -1,6 +1,7 @@
 import type { Config, Context } from "@netlify/functions";
 import { getDatabase } from "@netlify/database";
 import { json, fail, num, isoDate, newId, parseExpense, tripIdOf, NO_TRIP } from "../lib/shared.mts";
+import { denyUnlessMember } from "../lib/access.mts";
 
 /**
  * POST   /api/expenses          הוספת הוצאה אחת
@@ -13,12 +14,17 @@ export default async (req: Request, context: Context) => {
   const id = context.params?.id;
 
   try {
+    /* כל פעולה כאן נוגעת בכסף של טיול מסוים, ולכן דורשת חברות בו.
+       מחיקה של רשומה בודדת מגיעה בלי ?trip=, ולכן הטיול נשלף מהרשומה
+       עצמה — אחרת מזהה הוצאה לבדו היה מספיק כדי למחוק אותה מכל טיול. */
     if (req.method === "POST" && id === "bulk") return await addBulk(db, req);
     if (req.method === "POST") return await addOne(db, req);
-    if (req.method === "DELETE" && id) return await softDelete(db, id);
+    if (req.method === "DELETE" && id) return await softDelete(db, req, id);
     if (req.method === "DELETE") {
       const trip = tripIdOf(req);
       if (!trip) return fail(NO_TRIP, 400);
+      const denied = await denyUnlessMember(db, req, trip);
+      if (denied) return denied;
       return await softDeleteAll(db, trip);
     }
     return fail("שיטה לא נתמכת", 405);
@@ -39,6 +45,8 @@ async function readJson(req: Request): Promise<unknown> {
 async function addOne(db: ReturnType<typeof getDatabase>, req: Request) {
   const trip = tripIdOf(req);
   if (!trip) return fail(NO_TRIP, 400);
+  const denied = await denyUnlessMember(db, req, trip);
+  if (denied) return denied;
 
   const parsed = parseExpense(await readJson(req));
   if (typeof parsed === "string") return fail(parsed, 422);
@@ -68,6 +76,8 @@ async function addOne(db: ReturnType<typeof getDatabase>, req: Request) {
 async function addBulk(db: ReturnType<typeof getDatabase>, req: Request) {
   const trip = tripIdOf(req);
   if (!trip) return fail(NO_TRIP, 400);
+  const denied = await denyUnlessMember(db, req, trip);
+  if (denied) return denied;
 
   const body = (await readJson(req)) as { items?: unknown } | null;
   const items = body?.items;
@@ -94,8 +104,17 @@ async function addBulk(db: ReturnType<typeof getDatabase>, req: Request) {
   return json({ added: clean.length }, 201);
 }
 
-async function softDelete(db: ReturnType<typeof getDatabase>, id: string) {
+async function softDelete(db: ReturnType<typeof getDatabase>, req: Request, id: string) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return fail("מזהה לא חוקי", 422);
+
+  /* הטיול נשלף מהרשומה ולא מהבקשה: הכתובת כאן היא /api/expenses/:id
+     בלי ?trip=, ובלי השליפה הזו מזהה הוצאה לבדו היה מפתח מחיקה. */
+  const owner = (await db.sql`
+    SELECT trip_id FROM expenses WHERE id = ${id}
+  `) as Record<string, unknown>[];
+  if (!owner.length) return json({ deleted: 0 });
+  const denied = await denyUnlessMember(db, req, String(owner[0].trip_id));
+  if (denied) return denied;
 
   const rows = await db.sql`
     UPDATE expenses SET deleted_at = NOW()

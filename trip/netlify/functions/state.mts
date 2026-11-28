@@ -1,6 +1,7 @@
 import type { Config } from "@netlify/functions";
 import { getDatabase } from "@netlify/database";
 import { json, fail, num, isoDate, tripIdOf, NO_TRIP } from "../lib/shared.mts";
+import { denyUnlessMember } from "../lib/access.mts";
 
 /**
  * GET /api/state
@@ -18,6 +19,8 @@ export default async (req: Request) => {
 
   try {
     const db = getDatabase();
+    const denied = await denyUnlessMember(db, req, trip);
+    if (denied) return denied;
 
     const [expenses, travellers, rates, costs] = await Promise.all([
       db.sql`

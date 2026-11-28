@@ -612,9 +612,19 @@ const TripAI = (() => {
         : expenses.length ? expLabel
         : touchesTrip ? "החל את השינוי"
         : plan.length > 1 ? "שמור את המסמכים" : "שמור את המסמך";
-      // אין מה להחיל כשהבקשה לא הובנה ושום מסמך לא צורף
+      /* אין מה להחיל כשהבקשה לא הובנה ושום מסמך לא צורף.
+         ושינוי שנוגע במסלול אינו מוצע למי שאינו מנהל: השרת היה דוחה
+         אותו בשמירה, והמשתמש היה רואה שינוי שנעלם. */
+      const mayEdit =
+        typeof TripMe === "undefined" || TripMe.canEdit(host.getTrip()?.id);
       $("#aiApply").hidden = data.kind === "unclear" ||
-        !(touchesTrip || expenses.length || plan.length);
+        !(touchesTrip || expenses.length || plan.length) ||
+        (touchesTrip && !mayEdit);
+      if (touchesTrip && !mayEdit) {
+        $("#aiWarning").textContent =
+          "השינוי הזה נוגע במסלול, ורק מנהל הטיול יכול להחיל אותו.";
+        $("#aiWarning").hidden = false;
+      }
       $("#aiUsage").textContent = data.usage
         ? `${data.usage.input.toLocaleString("he-IL")} טוקנים נכנסים · ` +
           `${data.usage.output.toLocaleString("he-IL")} יוצאים`

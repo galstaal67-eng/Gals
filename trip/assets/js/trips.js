@@ -62,12 +62,33 @@ const TripStore = (() => {
    * או נכתב ביד בעריכה.
    *
    * spec: {
-   *   title, from, to, currency, travellers:[{name,couple}], notes,
+   *   title, from, to, currency, travellers:[{name,couple}], notes, myParty,
    *   kind, outTime, backTime,
    *   stops: [{ name, nights, place }]      // יעד אחד או כמה, לפי הסדר
    * }
    */
   const round3 = (n) => Math.round(n * 1000) / 1000;
+
+  /**
+   * איך לתאר את ההרכב בכותרת: "זוג", "שני זוגות", "זוג ויחיד".
+   *
+   * נגזר מהנוסעים עצמם ולא נשאל: חבורה שיש בה שם אחד היא יחיד, ושניים
+   * ומעלה הם זוג. קודם כתוב כאן "שני זוגות" לכל מה שגדול משניים, וזה
+   * היה שקר בטיול של זוג ושני חברים.
+   */
+  function partyWords(travellers) {
+    const size = new Map();
+    (travellers || []).forEach((t) => size.set(t.couple, (size.get(t.couple) || 0) + 1));
+    const couples = [...size.values()].filter((n) => n >= 2).length;
+    const singles = [...size.values()].filter((n) => n === 1).length;
+    const NUM = { 2: "שני", 3: "שלושה", 4: "ארבעה", 5: "חמישה", 6: "שישה", 7: "שבעה" };
+    const bits = [];
+    if (couples === 1) bits.push("זוג");
+    else if (couples > 1) bits.push(`${NUM[couples] || couples} זוגות`);
+    if (singles === 1) bits.push("יחיד");
+    else if (singles > 1) bits.push(`${NUM[singles] || singles} יחידים`);
+    return bits.join(" ו") || "זוג";
+  }
 
   /** היעדים שאותרו בפועל — רק הם מפעילים מפה, תחזית וחגים */
   const found = (spec) =>
@@ -158,7 +179,10 @@ const TripStore = (() => {
         subtitle: `${dates.length} ימים · ${where}`.trim(),
         startDate: `${spec.from}T00:00:00+02:00`,
         endDate: `${spec.to}T23:59:59+02:00`,
-        travellers: (spec.travellers || []).length > 2 ? "שני זוגות" : "זוג",
+        travellers: partyWords(spec.travellers),
+        /* התווית של החבורה שפותחת את הטיול. השרת קורא אותה כשהוא יוצר
+           את המנהל, ולכן היא יושבת במסמך ולא בקריאה נפרדת. */
+        myParty: spec.myParty || "",
         totalDrivingKm: 0,
         countries: [...new Set(places.map((p) => p.country).filter(Boolean))],
         countryCode: place?.countryCode || "",
@@ -334,20 +358,16 @@ const TripStore = (() => {
     } catch { /* מכסת אחסון או מצב פרטי — האפליקציה ממשיכה בזיכרון */ }
   }
 
-  /** זורע מהקוד כל טיול מובנה שעדיין אינו באחסון */
-  function seed() {
-    const seeds = typeof SEED_TRIPS !== "undefined" ? SEED_TRIPS : [];
-    seeds.forEach((t) => {
-      if (!state.docs[t.id]) {
-        const doc = clone(t);
-        doc.createdAt = doc.createdAt || new Date().toISOString();
-        doc.updatedAt = doc.updatedAt || new Date().toISOString();
-        doc.seeded = true;
-        state.docs[t.id] = doc;
-      }
-    });
+  /**
+   * מי הטיול הפעיל.
+   *
+   * אין כאן יותר זריעה. אפליקציה שיתופית שמראה למי שנכנס לראשונה טיול
+   * של מישהו אחר היא אפליקציה שבור: הטיול הראשון נוצר על ידי מי שפותח
+   * אותו, והשאר מגיעים דרך קישור הזמנה.
+   */
+  function pickActive() {
     if (!state.activeId || !state.docs[state.activeId]) {
-      state.activeId = seeds[0]?.id || Object.keys(state.docs)[0] || null;
+      state.activeId = Object.keys(state.docs)[0] || null;
     }
   }
 
@@ -355,9 +375,12 @@ const TripStore = (() => {
   /*  סנכרון מול השרת                                                    */
   /* ------------------------------------------------------------------ */
 
+  const keyed = (base = {}) =>
+    typeof TripMe !== "undefined" ? TripMe.headers(base) : base;
+
   async function pullRemote() {
     try {
-      const res = await fetch("/api/trips", { headers: { Accept: "application/json" } });
+      const res = await fetch("/api/trips", { headers: keyed({ Accept: "application/json" }) });
       if (!res.ok) return false;
       const rows = await res.json();
       if (!Array.isArray(rows)) return false;
@@ -376,21 +399,37 @@ const TripStore = (() => {
     }
   }
 
+  /* הדחיפה האחרונה. יצירת חבורות דורשת שהטיול כבר יהיה בשרת ושהטוקן
+     של המנהל יחזור ממנו, ולכן יש למי להמתין. */
+  let lastPush = Promise.resolve();
+
   async function pushRemote(doc) {
     if (!remoteOk) return;
     try {
-      await fetch("/api/trips", {
+      const res = await fetch("/api/trips", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: doc.id, updatedAt: doc.updatedAt, doc }),
+        headers: keyed({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          id: doc.id, updatedAt: doc.updatedAt, doc,
+          // רק ביצירה: איך לקרוא לחבורה של מי שפותח את הטיול
+          label: doc.meta?.myParty || "",
+        }),
       });
+      /* טיול חדש חוזר עם הטוקן של המנהל שלו — מי שפתח אותו */
+      const body = await res.json().catch(() => null);
+      if (body?.me?.token && typeof TripMe !== "undefined") {
+        TripMe.remember(doc.id, { ...body.me, role: "admin" });
+      }
+      if (res.status === 403) return "forbidden";
     } catch { /* נשאר מקומי; הדחיפה הבאה תתפוס */ }
   }
 
   async function deleteRemote(id) {
     if (!remoteOk) return;
     try {
-      await fetch("/api/trips?id=" + encodeURIComponent(id), { method: "DELETE" });
+      await fetch("/api/trips?id=" + encodeURIComponent(id), {
+        method: "DELETE", headers: keyed(),
+      });
     } catch { /* נשאר מקומי */ }
   }
 
@@ -536,7 +575,7 @@ const TripStore = (() => {
     /** טוען מהאחסון, זורע מה שחסר, ומחזיר את הטיול הפעיל */
     init() {
       state = loadLocal() || { docs: {}, activeId: null };
-      seed();
+      pickActive();
       saveLocal();
       return this.active();
     },
@@ -544,6 +583,13 @@ const TripStore = (() => {
     /** משיכה מהשרת אחרי הרינדור הראשון. מחזיר true אם משהו השתנה. */
     async sync() {
       const before = JSON.stringify(state.docs[state.activeId] || null);
+      /* הגשר מהעבר: טיול מקומי שאין לו עדיין מנהל בשרת נתבע פעם אחת,
+         והמכשיר שמחזיק אותו נעשה המנהל. נכשל בשקט אם כבר נתבע. */
+      if (typeof TripMe !== "undefined") {
+        for (const d of Object.values(state.docs)) {
+          if (!TripMe.keyOf(d.id)) await TripMe.claim(d.id, d, d.meta?.myParty || "");
+        }
+      }
       const ok = await pullRemote();
       if (!ok) return false;
       // דוחפים החוצה כל מסמך שהשרת לא מכיר או מכיר ישן יותר
@@ -575,7 +621,25 @@ const TripStore = (() => {
       state.docs[doc.id] = doc;
       state.activeId = doc.id;
       saveLocal();
-      pushRemote(doc);
+      lastPush = pushRemote(doc);
+      return doc;
+    },
+
+    /** ממתין לרישום האחרון בשרת — לפני פעולה שתלויה בו */
+    pushed: () => lastPush,
+
+    /**
+     * מאמץ טיול שהגיע מבחוץ — מהצטרפות דרך קישור הזמנה.
+     *
+     * נשמר כמות שהוא ואינו נדחף חזרה: מי שהצטרף אינו בהכרח מנהל,
+     * ודחיפה שלו הייתה נדחית בשרת ממילא. הוא גם נעשה הטיול הפעיל,
+     * כי מי שהרגע פתח הזמנה רוצה לראות אותה.
+     */
+    adopt(doc) {
+      if (!doc?.id) return null;
+      state.docs[doc.id] = doc;
+      state.activeId = doc.id;
+      saveLocal();
       return doc;
     },
 

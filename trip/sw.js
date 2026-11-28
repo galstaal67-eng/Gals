@@ -24,15 +24,15 @@
    המטמונים הישנים נמחקים בהפעלה.
    ========================================================================= */
 
-const CACHE = "trip-v8";
+const CACHE = "trip-v9";
 
 /** מה שנשמר כבר בהתקנה, כדי שהפתיחה הראשונה בלי רשת תעבוד */
 const SHELL = [
   "./",
   "./index.html",
   "./assets/css/styles.css",
+  "./assets/js/me.js",
   "./assets/js/api.js",
-  "./assets/js/data.js",
   "./assets/js/trips.js",
   "./assets/js/wizard.js",
   "./assets/js/ai.js",

@@ -39,9 +39,13 @@ const TripAPI = (() => {
   }
 
   async function request(path, options = {}) {
+    /* הטוקנים של המכשיר נוסעים על כל בקשה. בלעדיהם השרת רואה אורח,
+       ואורח אינו רואה שום טיול — זו בדיוק הנקודה. */
+    const keyed = typeof TripMe !== "undefined" ? TripMe.headers() : {};
+    const { headers: extra, ...rest } = options;
     const res = await fetch(tripParam(path), {
-      headers: { "content-type": "application/json" },
-      ...options,
+      ...rest,
+      headers: { "content-type": "application/json", ...keyed, ...extra },
     });
 
     if (!res.ok) {

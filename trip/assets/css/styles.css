@@ -4890,3 +4890,104 @@ button.rt__next:hover { background: rgba(127, 127, 127, 0.08); }
      על נייר הוא טקסט, והכתובות ממילא לא נגישות משם. */
   a { color: #000; text-decoration: none; }
 }
+
+/* ===================================================== מי בטיול ======= */
+/* החבורה — זוג או יחיד — היא יחידת ההשתתפות: ארנק אחד, קישור אחד
+   ותפקיד אחד. המסך הזה הוא כל מה שיש למנהל לעשות עם האנשים. */
+
+.pp__trip { margin: 0 0 10px; color: var(--txt-dim); font-size: .9rem; }
+
+.pp__list { display: flex; flex-direction: column; gap: 8px; }
+
+.pp__row {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 10px 12px;
+  background: var(--ink-850);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.pp__who { flex: 0 0 auto; font-size: 1.3rem; line-height: 1.2; }
+.pp__body { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.pp__body b { font-size: .95rem; }
+.pp__contact { font-size: .78rem; color: var(--txt-mute); word-break: break-word; }
+
+.pp__tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.pp__tag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: .68rem; font-weight: 800;
+  background: var(--ink-700); color: var(--txt-mute);
+}
+.pp__tag.is-admin { background: color-mix(in srgb, var(--heather) 26%, transparent); color: var(--heather); }
+.pp__tag.is-in    { background: color-mix(in srgb, var(--moss) 22%, transparent); color: var(--moss); }
+.pp__tag.is-wait  { background: color-mix(in srgb, var(--gold) 20%, transparent); color: var(--gold); }
+
+.pp__acts { flex: 0 0 auto; display: flex; flex-direction: column; gap: 5px; align-items: stretch; }
+.pp__acts .btn { white-space: nowrap; }
+
+.pp__add { display: flex; gap: 8px; margin-top: 12px; }
+
+.pp__form {
+  display: flex; flex-direction: column; gap: 9px;
+  margin-top: 12px; padding: 12px;
+  background: var(--ink-850);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+.pp__form h3 { margin: 0; font-size: .95rem; }
+.pp__form label { display: flex; flex-direction: column; gap: 3px; font-size: .8rem; color: var(--txt-dim); }
+.pp__form input {
+  padding: 8px 10px;
+  background: var(--ink-900); color: var(--txt);
+  border: 1px solid var(--line-strong); border-radius: 9px;
+  font: inherit; font-size: .9rem;
+}
+.pp__form input:focus { outline: none; border-color: var(--moss); }
+.pp__form-acts { display: flex; gap: 8px; justify-content: flex-end; }
+
+.pp__note {
+  margin: 10px 0 0;
+  font-size: .78rem; line-height: 1.55; color: var(--txt-mute);
+}
+
+/* ---------- מסך פתיחה ריק ---------- */
+
+.trip-empty { padding: 14px 6px; text-align: center; }
+.trip-empty p { margin: 0 0 6px; }
+
+.trip-row__badge.is-guest {
+  background: color-mix(in srgb, var(--sky) 22%, transparent);
+  color: var(--sky);
+}
+
+/* ---------- החבורות באשף ---------- */
+
+.wz__hint { margin: 0 0 10px; font-size: .82rem; line-height: 1.55; color: var(--txt-mute); }
+
+.wz__parties { display: flex; flex-direction: column; gap: 10px; }
+
+.wz__party {
+  padding: 10px 12px;
+  background: var(--ink-850);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.wz__party-head {
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 8px;
+}
+.wz__party-head b { flex: 1 1 auto; font-size: .9rem; }
+.wz__party-kind { display: flex; gap: 0; }
+.wz__mini {
+  padding: 3px 10px;
+  background: var(--ink-900); color: var(--txt-mute);
+  border: 1px solid var(--line-strong);
+  font: inherit; font-size: .74rem; font-weight: 700;
+  cursor: pointer;
+}
+/* שני כפתורים צמודים: העיגול בקצוות בלבד, ובדף RTL ההתחלה היא הימנית */
+.wz__mini:first-of-type { border-start-start-radius: 8px; border-end-start-radius: 8px; }
+.wz__mini:last-of-type  { border-start-end-radius: 8px; border-end-end-radius: 8px; border-inline-start: 0; }
+.wz__mini.is-on { background: var(--moss); border-color: var(--moss); color: #06251c; }
+
+.wz__add { display: flex; gap: 8px; margin-top: 10px; }

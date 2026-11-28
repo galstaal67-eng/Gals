@@ -103,8 +103,12 @@ const TripWizard = (() => {
       stops: [{ name: "", nights: 3, place: null, state: "" }],
       from: soon, to: back,
       outTime: "", backTime: "",
-      couples: 1,
-      names: ["", ""],
+      /*
+       * החבורות. הראשונה היא תמיד מי שפותח את הטיול, ולכן היא גם
+       * המנהל. כל אחת היא זוג או יחיד — וטיול יכול להיות כל תערובת
+       * שלהם, כי כך נוסעים באמת.
+       */
+      parties: [{ kind: "couple", names: ["", ""], email: "", phone: "" }],
       pace: "normal",
       interests: [],
       budget: "mid",
@@ -204,8 +208,10 @@ const TripWizard = (() => {
       if (days() > 60) return "הטווח ארוך מ-60 ימים — בדקו את התאריכים.";
     }
     if (step === "who") {
-      const names = b.names.slice(0, b.couples * 2).filter((n) => n.trim());
-      if (!names.length) return "צריך לפחות נוסע אחד — ההוצאות נרשמות על שמות.";
+      const all = b.parties.flatMap((p) => p.names).filter((n) => n.trim());
+      if (!all.length) return "צריך לפחות נוסע אחד — ההוצאות נרשמות על שמות.";
+      const empty = b.parties.findIndex((p) => !p.names.some((n) => n.trim()));
+      if (empty >= 0) return `חבורה ${empty + 1} בלי אף שם — מלאו אותה או הסירו אותה.`;
     }
     return "";
   }
@@ -354,31 +360,78 @@ const TripWizard = (() => {
 
   /* ---------- מי ---------- */
 
+  /**
+   * מי נוסע — חבורה־חבורה.
+   *
+   * ── למה חבורות ולא רשימת שמות ──
+   * הקיזוז עובד בין ארנקים, לא בין אנשים: זוג משלם מארנק אחד. החבורה
+   * היא גם מי שמקבל קישור אחד ותפקיד אחד. לכן היא היחידה כאן, והיא
+   * יכולה להיות זוג או יחיד — וטיול יכול להיות כל תערובת שלהם.
+   *
+   * החבורה הראשונה היא שלכם: מי שפותח את הטיול הוא המנהל שלו.
+   */
   function viewWho() {
-    const slots = b.couples * 2;
     return `
-      <div class="wz__choice" role="radiogroup" aria-label="הרכב הנוסעים">
-        ${[
-          { v: 1, t: "רק אנחנו", d: "זוג אחד — בלי קיזוז" },
-          { v: 2, t: "שני זוגות", d: "עם קיזוז הוצאות בין הזוגות" },
-        ]
-          .map(
-            (o) => `
-          <button type="button" class="wz__opt${b.couples === o.v ? " is-on" : ""}"
-                  role="radio" aria-checked="${b.couples === o.v}" data-wz-couples="${o.v}">
-            <b>${esc(o.t)}</b><small>${esc(o.d)}</small>
-          </button>`
-          )
-          .join("")}
+      <p class="wz__hint">
+        החבורה הראשונה היא שלכם. אפשר להוסיף כאן זוגות ויחידים —
+        ואחרי שהטיול ייווצר תוכלו לשלוח לכל אחד מהם קישור אישי.
+      </p>
+
+      <div class="wz__parties">
+        ${b.parties.map((p, i) => partyCard(p, i)).join("")}
       </div>
-      <div class="wz__row wz__names">
-        ${Array.from({ length: slots }, (_, i) => {
-          const couple = i < 2 ? 1 : 2;
-          return `<label>${b.couples > 1 ? `זוג ${couple} · ` : ""}נוסע ${((i % 2) + 1)}
-            <input type="text" data-wz-name="${i}" value="${esc(b.names[i] || "")}"
-                   placeholder="שם" autocomplete="off" /></label>`;
-        }).join("")}
+
+      <div class="wz__add">
+        <button type="button" class="btn btn--sm" data-wz-padd="couple">➕ זוג</button>
+        <button type="button" class="btn btn--sm" data-wz-padd="single">➕ יחיד</button>
       </div>`;
+  }
+
+  function partyCard(p, i) {
+    const single = p.kind === "single";
+    const mine = i === 0;
+    return `
+      <div class="wz__party">
+        <div class="wz__party-head">
+          <b>${single ? "🧍" : "👫"} ${mine ? "אנחנו" : `חבורה ${i + 1}`}</b>
+          <div class="wz__party-kind">
+            <button type="button" class="wz__mini${single ? "" : " is-on"}"
+                    data-wz-pkind="${i}" data-k="couple">זוג</button>
+            <button type="button" class="wz__mini${single ? " is-on" : ""}"
+                    data-wz-pkind="${i}" data-k="single">יחיד</button>
+          </div>
+          ${mine ? "" : `<button type="button" class="trip-row__del" data-wz-pdel="${i}"
+               aria-label="הסרת החבורה">🗑️</button>`}
+        </div>
+
+        <div class="wz__row">
+          ${p.names.map((n, j) => `<label>${single ? "שם" : `נוסע ${j + 1}`}
+            <input type="text" data-wz-pname="${i}" data-j="${j}" value="${esc(n)}"
+                   placeholder="שם" autocomplete="off" /></label>`).join("")}
+        </div>
+
+        ${mine ? "" : `<div class="wz__row">
+          <label>מייל <span class="muted">(לשליחת הקישור)</span>
+            <input type="email" data-wz-pmail="${i}" value="${esc(p.email)}"
+                   placeholder="name@example.com" autocomplete="off" /></label>
+          <label>נייד
+            <input type="tel" data-wz-pphone="${i}" value="${esc(p.phone)}"
+                   placeholder="054-0000000" inputmode="tel" autocomplete="off" /></label>
+        </div>`}
+      </div>`;
+  }
+
+  /** החבורות להזמנה: הכול חוץ מהראשונה, שהיא של מי שפותח את הטיול */
+  const guests = () =>
+    b.parties.slice(1).map((p, i) => ({
+      label: partyLabel(p, i + 1), kind: p.kind, email: p.email, phone: p.phone,
+    }));
+
+  /** התווית של חבורה: השמות שהוקלדו, או מספר כשעוד אין */
+  function partyLabel(p, i) {
+    const names = p.names.map((n) => n.trim()).filter(Boolean);
+    if (names.length) return names.join(" ו");
+    return p.kind === "single" ? `יחיד ${i + 1}` : `זוג ${i + 1}`;
   }
 
   /* ---------- איך ---------- */
@@ -485,7 +538,7 @@ const TripWizard = (() => {
       interests: b.interests,
       budget: b.budget,
       lodging: b.lodging,
-      travellers: b.names.slice(0, b.couples * 2).filter((x) => x.trim()).length || 2,
+      travellers: b.parties.flatMap((p) => p.names).filter((x) => x.trim()).length || 2,
       currency: b.currency,
       musts: b.musts,
       limits: b.limits,
@@ -507,16 +560,17 @@ const TripWizard = (() => {
 
   /** יוצר את המסמך הריק מהתדריך, ומחזיר אותו */
   function makeDoc() {
-    const names = b.names.slice(0, b.couples * 2);
-    const travellers = names
-      .map((n, i) => ({ name: n.trim(), couple: i < 2 ? 1 : 2 }))
-      .filter((t) => t.name);
+    /* כל נוסע נושא את מספר החבורה שלו — זה מה שהקיזוז מחשב לפיו */
+    const travellers = b.parties.flatMap((p, i) =>
+      p.names.map((n) => ({ name: n.trim(), couple: i + 1 })).filter((t) => t.name)
+    );
     const stops = realStops().map((s) => ({
       name: s.name.trim(),
       nights: Math.max(1, Number(s.nights) || 1),
       place: s.place || null,
     }));
     return TripStore.create({
+      myParty: partyLabel(b.parties[0], 0),
       title: b.title.trim() || stops[0]?.name || "טיול חדש",
       stops,
       kind: b.kind,
@@ -568,7 +622,7 @@ const TripWizard = (() => {
 
       const missed = all.flatMap((d) => d.unresolved || []);
       busy = null;
-      ctx.onDone(TripStore.setActive(doc.id), { missed, note: sk.note || "" });
+      ctx.onDone(TripStore.setActive(doc.id), { missed, note: sk.note || "", guests: guests() });
     } catch (e) {
       busy.err = e.message || "הבנייה נכשלה.";
       // המסמך כבר קיים ושמור. מי שלא רוצה לנסות שוב — יש לו טיול לערוך.
@@ -619,8 +673,28 @@ const TripWizard = (() => {
         return paint();
       }
 
-      const cp = t.closest("[data-wz-couples]");
-      if (cp) { b.couples = Number(cp.dataset.wzCouples); return paint(); }
+      /* ---- חבורות ---- */
+      const padd = t.closest("[data-wz-padd]");
+      if (padd) {
+        const kind = padd.dataset.wzPadd;
+        if (b.parties.length >= 20) return;
+        b.parties.push({ kind, names: kind === "single" ? [""] : ["", ""], email: "", phone: "" });
+        return paint();
+      }
+      const pdel = t.closest("[data-wz-pdel]");
+      if (pdel) { b.parties.splice(Number(pdel.dataset.wzPdel), 1); return paint(); }
+
+      const pkind = t.closest("[data-wz-pkind]");
+      if (pkind) {
+        const party = b.parties[Number(pkind.dataset.wzPkind)];
+        const to = pkind.dataset.k;
+        if (!party || party.kind === to) return;
+        party.kind = to;
+        /* השם הראשון נשמר במעבר: מי שהקליד שם ואז גילה שהוא נוסע לבד
+           לא אמור להקליד אותו שוב */
+        party.names = to === "single" ? [party.names[0] || ""] : [party.names[0] || "", ""];
+        return paint();
+      }
 
       const pace = t.closest("[data-wz-pace]");
       if (pace) { b.pace = pace.dataset.wzPace; return paint(); }
@@ -649,7 +723,8 @@ const TripWizard = (() => {
       if (t.closest("[data-wz-empty]")) {
         const bad = STEPS.map(problem).find(Boolean);
         if (bad) { el.dataset.err = bad; at = STEPS.findIndex((s) => problem(s)); return paint(); }
-        return allLookups().then(() => ctx.onDone(makeDoc(), { missed: [], note: "" }));
+        return allLookups().then(() =>
+          ctx.onDone(makeDoc(), { missed: [], note: "", guests: guests() }));
       }
     });
 
@@ -664,8 +739,14 @@ const TripWizard = (() => {
       const ni = t.dataset.wzNights;
       if (ni !== undefined) { b.stops[Number(ni)].nights = t.value; return; }
 
-      const nm = t.dataset.wzName;
-      if (nm !== undefined) { b.names[Number(nm)] = t.value; return; }
+      const pn = t.dataset.wzPname;
+      if (pn !== undefined) { b.parties[Number(pn)].names[Number(t.dataset.j)] = t.value; return; }
+
+      const pm = t.dataset.wzPmail;
+      if (pm !== undefined) { b.parties[Number(pm)].email = t.value; return; }
+
+      const pp = t.dataset.wzPphone;
+      if (pp !== undefined) { b.parties[Number(pp)].phone = t.value; return; }
     });
 
     // איתור היעד קורה ביציאה מהשדה, לא בכל הקשה
@@ -687,10 +768,18 @@ const TripWizard = (() => {
   /*  חוץ                                                                */
   /* ------------------------------------------------------------------ */
 
+  let bound = false;
+
+  /**
+   * ‎init יכול להיקרא יותר מפעם אחת — האפליקציה הריקה מחליפה את ה-host
+   * אחרי שהוא כבר נקבע. המאזינים נקשרים פעם אחת בלבד: קשירה שנייה
+   * הייתה מריצה כל לחיצה פעמיים, ולחיצה על "➕ זוג" הייתה מוסיפה שתי
+   * חבורות.
+   */
   function init(host) {
     ctx = host;
     el = document.getElementById("tripsWizard");
-    if (el) bind();
+    if (el && !bound) { bind(); bound = true; }
   }
 
   function open() {

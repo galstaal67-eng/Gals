@@ -1,6 +1,7 @@
 import type { Config } from "@netlify/functions";
 import { getDatabase } from "@netlify/database";
 import { json, fail, num, CURRENCIES, tripIdOf, NO_TRIP, type Currency } from "../lib/shared.mts";
+import { denyUnlessMember } from "../lib/access.mts";
 
 /**
  * PUT /api/settings
@@ -32,6 +33,12 @@ export default async (req: Request) => {
   if (people !== null && !trip) return fail(NO_TRIP, 400);
 
   const db = getDatabase();
+  /* רשימת המטיילים היא נתון של הטיול; שערי ההמרה גלובליים ואינם
+     דורשים חברות — שער דולר-שקל אינו סוד של אף אחד */
+  if (people !== null && trip) {
+    const denied = await denyUnlessMember(db, req, trip);
+    if (denied) return denied;
+  }
   const client = await db.pool.connect();
   try {
     await client.query("BEGIN");

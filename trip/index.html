@@ -251,8 +251,15 @@
       <div id="tripsList" class="trip-list"></div>
       <div class="ov-foot">
         <button class="btn btn--primary" id="newTripBtn">➕ טיול חדש</button>
+        <button class="btn" id="joinTripBtn"
+                title="הדביקו כאן קישור הזמנה שקיבלתם">🔗 הצטרפות עם קישור</button>
       </div>
     </section>
+
+    <!-- ---------- מי בטיול ----------
+         החבורה — זוג או יחיד — היא יחידת ההשתתפות: היא חולקת ארנק,
+         קישור והרשאה. התוכן נבנה ב-app.js, כי הוא משתנה עם כל הזמנה. -->
+    <section class="ov-view" id="tripsPeople" hidden></section>
 
     <!-- ---------- אשף הטיול החדש ----------
          התוכן נבנה כולו ב-wizard.js: חמישה שלבים שתלויים זה בזה
@@ -781,8 +788,8 @@
 </footer>
 
 <script src="assets/vendor/leaflet/leaflet.js"></script>
+<script src="assets/js/me.js"></script>
 <script src="assets/js/api.js"></script>
-<script src="assets/js/data.js"></script>
 <script src="assets/js/trips.js"></script>
 <script src="assets/js/wizard.js"></script>
 <script src="assets/js/ai.js"></script>
