@@ -254,104 +254,6 @@ const DayScene = (() => {
     };
   }
 
-  const house = (x, y, w, h, gable) =>
-    gable
-      ? `<path class="sc-far" d="M${x} ${y} v${-h} l${w / 2} ${-w / 3} l${w / 2} ${w / 3} V${y} Z"/>` +
-        `<path class="sc-line" d="M${x + w * 0.3} ${y} v${-h * 0.5} h${w * 0.4} v${h * 0.5}"/>`
-      : `<path class="sc-far" d="M${x} ${y} v${-h} h${w} v${h} Z"/>` +
-        `<path class="sc-line" d="M${x + w * 0.22} ${y - h * 0.2} v${-h * 0.45} M${x + w * 0.55} ${y - h * 0.2} v${-h * 0.45}"/>`;
-
-  function deco(kind, seed, H) {
-    const rnd = rng(seed);
-    const out = [];
-    const base = H - 16;
-
-    if (kind === "oldtown" || kind === "market" || kind === "city") {
-      const gable = kind !== "city";
-      // שורת בתים למעלה ושורה למטה — הקו עובר ביניהן
-      for (const y of [MT - 12, base]) {
-        let x = 6;
-        while (x < W - 24) {
-          const w = 26 + Math.round(rnd() * 22);
-          const h = 22 + Math.round(rnd() * 26);
-          out.push(house(x, y, w, h, gable && rnd() > 0.35));
-          x += w + 4 + Math.round(rnd() * 8);
-        }
-      }
-      if (kind === "market") {
-        /* דוכנים בשוליים בלבד. במרכז עוברים הדרך והשמות, ודוכן שנוחת
-           עליהם הופך רקע למפריע. */
-        const rows = Math.max(2, Math.floor((H - MT - 60) / 120));
-        for (let i = 0; i <= rows; i++) {
-          const x = i % 2 ? 6 : W - 50;
-          const y = MT + 30 + (i * (H - MT - 80)) / Math.max(rows, 1);
-          out.push(
-            `<path class="sc-awn" d="M${x} ${r(y)} h44 l-5 10 h-34 Z"/>` +
-            `<path class="sc-line" d="M${x + 11} ${r(y)} l-1.5 10M${x + 22} ${r(y)} l-1 10M${x + 33} ${r(y)} l-0.5 10"/>` +
-            `<path class="sc-near" d="M${x + 5} ${r(y + 10)} h34 v4 h-34 Z"/>` +
-            `<path class="sc-line" d="M${x + 8} ${r(y + 14)} v7M${x + 36} ${r(y + 14)} v7"/>`
-          );
-        }
-      }
-    }
-
-    if (kind === "road") {
-      // רכס רחוק עם פסגות מושלגות, וגבעות קרובות
-      let d = `M0 ${MT + 6}`;
-      for (let x = 0; x <= W; x += 45) d += ` L${x + 22} ${MT - 34 - rnd() * 26} L${x + 45} ${MT + 2}`;
-      out.push(`<path class="sc-far" d="${d} L${W} ${MT + 10} L0 ${MT + 10} Z"/>`);
-      out.push(`<path class="sc-snow" d="M70 ${MT - 44} l12 16 h-24 Z M214 ${MT - 40} l11 15 h-22 Z"/>`);
-      for (let i = 0; i < 5; i++) {
-        const x = 14 + i * 72 + rnd() * 20;
-        out.push(`<path class="sc-near" d="M${r(x)} ${base} q22 -30 44 0 Z"/>`);
-      }
-    }
-
-    if (kind === "trail") {
-      // תלמי שדה — קווים אופקיים שמתעקלים קלות, ועצים בשוליים
-      for (let i = 0; i < 9; i++) {
-        const y = MT + 4 + i * ((H - MT - 30) / 9);
-        out.push(
-          `<path class="sc-furrow" d="M4 ${r(y)} q90 ${r(-5 - rnd() * 7)} 176 0 t176 0"/>`
-        );
-      }
-      for (let i = 0; i < 8; i++) {
-        const x = (i % 2 ? W - 30 : 20) + (rnd() - 0.5) * 16;
-        const y = MT + 16 + (i * (H - MT - 46)) / 8;
-        const rad = 8 + rnd() * 4;
-        out.push(
-          `<path class="sc-trunk" d="M${r(x)} ${r(y + rad + 9)} V${r(y + rad - 2)}"/>` +
-          `<circle class="sc-tree" cx="${r(x)}" cy="${r(y)}" r="${r(rad)}"/>` +
-          `<circle class="sc-tree" cx="${r(x - rad * 0.7)}" cy="${r(y + rad * 0.5)}" r="${r(rad * 0.7)}"/>` +
-          `<circle class="sc-tree" cx="${r(x + rad * 0.7)}" cy="${r(y + rad * 0.5)}" r="${r(rad * 0.7)}"/>`
-        );
-      }
-    }
-
-    if (kind === "air") {
-      for (let i = 0; i < 6; i++) {
-        const x = 10 + rnd() * (W - 120);
-        const y = MT - 24 + rnd() * (H - MT);
-        const s = 0.7 + rnd() * 0.7;
-        out.push(
-          `<path class="sc-cloud" transform="translate(${r(x)} ${r(y)}) scale(${r(s)})" ` +
-          'd="M14 22a9 9 0 0 1 0-18 12 12 0 0 1 22 2 8 8 0 0 1 2 16Z"/>'
-        );
-      }
-    }
-
-    return out.join("");
-  }
-
-  /* ------------------------------------------------------------------ */
-  /*  טקסט                                                               */
-  /* ------------------------------------------------------------------ */
-
-  const esc = (s) =>
-    String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
-    );
-
   /** שם ארוך נשבר לשתי שורות; מה שלא נכנס בשתיהן מקבל שלוש נקודות */
   function wrap(name, max = 16, lines = 2) {
     const words = String(name || "").trim().split(/\s+/);
@@ -373,6 +275,15 @@ const DayScene = (() => {
   /*  התרשים                                                             */
   /* ------------------------------------------------------------------ */
 
+  /* ------------------------------------------------------------------ */
+  /*  טקסט                                                               */
+  /* ------------------------------------------------------------------ */
+
+  const esc = (s) =>
+    String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
+    );
+
   /**
    * @param day   יום מ-TRIP.days
    * @param opt.times  שעה לכל נקודה, לפי סדר day.points
@@ -384,7 +295,6 @@ const DayScene = (() => {
     const pts = (day?.points || []).filter((p) => p && p.name);
     if (!pts.length) return "";
 
-    const kind = sceneOf(day);
     const times = opt.times || [];
     const states = opt.state || [];
     const tones = opt.tone || [];
@@ -407,11 +317,17 @@ const DayScene = (() => {
       `<svg class="ovs__svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" ` +
       `role="img" aria-label="${esc(day.title || "")}" xmlns="http://www.w3.org/2000/svg">` +
       `<rect class="sc-sky" x="0" y="0" width="${W}" height="${H}"/>` +
-      deco(kind, day.n || 1, H) +
-      // הדרך עצמה: גוף רחב, שוליים, והסימון שלאורכה — ריצוף, פס לבן או עפר
-      `<path class="sc-band-edge" d="${line}"/>` +
-      `<path class="sc-band" d="${line}"/>` +
-      `<path class="sc-band-mark" d="${line}"/>` +
+      /*
+       * קו אחד, זהה בכל יום.
+       *
+       * קודם היה כאן נוף שלם לכל אופי יום — ריצוף אבן בעיר העתיקה,
+       * כביש עם פס לבן ביום נסיעה, שביל עפר בין תלמי שדה. זה היה יפה
+       * וזה לא עבד: ההבדל בין הימים כמעט לא נראה על מסך טלפון, והרקע
+       * דווקא התחרה בדבר היחיד שבאמת נושא מידע — הסמלים של התחנות.
+       *
+       * מה שמשתנה בין הימים הוא התחנות עצמן, וזה מספיק.
+       */
+      `<path class="sc-route" d="${line}"/>` +
       stops +
       endNode(day, end) +
       "</svg>"

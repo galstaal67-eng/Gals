@@ -1846,7 +1846,8 @@
       .filter((t) => /^\d/.test(t));
     const span = hhmm.length > 1 ? `${hhmm[0]}–${hhmm[hhmm.length - 1]}` : hhmm[0] || "";
 
-    scene.className = `ovs ovs--${DayScene.sceneOf(day)} is-${dayStatus(day)}`;
+    /* התרשים נראה אותו דבר בכל יום; האופי נשאר בתווית שבתחתית בלבד */
+    scene.className = `ovs is-${dayStatus(day)}`;
     scene.innerHTML = `
       <div class="ovs__head">
         <b>${esc(day.profile || day.title || "")}</b>
