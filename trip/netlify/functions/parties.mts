@@ -17,6 +17,12 @@ import {
  * למה החבורה ולא האדם: בני זוג חולקים ארנק, קישור וטלפון שמונח על
  * השולחן. לתת לכל אחד זהות נפרדת היה מייצר שתי כניסות למי שהוא אחד,
  * ולפצל את הקיזוז שכבר עובד לפי קבוצה.
+ *
+ * ── והרישום העצמי ──
+ * ‎POST עם self=true הוא היוצא מן הכלל שאינו דורש ניהול: כל חבורה
+ * רשאית לקבוע את **שמה שלה** ואת השמות שבתוכה. זה מה שמאפשר למנהל
+ * להזמין בלי לדעת מראש איך לקרוא לזוג — הראשון שנכנס קובע, והשני
+ * מצטרף אל מה שכבר נקבע.
  */
 
 const MAX_PARTIES = 40;
@@ -61,11 +67,48 @@ export default async (req: Request) => {
 
   /* ----------------------------------------------------------- POST */
   if (req.method === "POST") {
-    if (!isAdmin) return fail("רק מנהל הטיול יכול לשנות את רשימת המשתתפים", 403);
-
     let body: Record<string, unknown>;
     try { body = (await req.json()) as Record<string, unknown>; }
     catch { return fail("גוף הבקשה אינו JSON תקין", 400); }
+
+    /* ---- רישום עצמי: חבורה קובעת את שמה ואת השמות שבתוכה ---- */
+    if (body.self) {
+      const mine = me.party;
+      if (!mine) return fail("אין לך חבורה בטיול הזה", 409);
+      const label = String(body.label ?? "").trim().slice(0, 60);
+      if (!label) return fail("צריך שם", 422);
+
+      const names = (Array.isArray(body.names) ? body.names : [])
+        .map((n) => String(n ?? "").trim().slice(0, 40))
+        .filter(Boolean)
+        .slice(0, 4);
+
+      try {
+        await db.sql`
+          UPDATE parties
+             SET label = ${label},
+                 email = ${cleanContact(body.email, "email") || mine.email},
+                 phone = ${cleanContact(body.phone, "phone") || mine.phone}
+           WHERE id = ${mine.id} AND trip_id = ${trip}
+        `;
+        /* השמות נכנסים לטבלת המטיילים עם מספר החבורה — זה מה שהקיזוז
+           מחשב לפיו. DO NOTHING כדי שרישום חוזר לא ייפול על כפילות. */
+        for (const [i, name] of names.entries()) {
+          await db.sql`
+            INSERT INTO travellers (trip_id, name, couple_group, sort_order)
+            VALUES (${trip}, ${name}, ${mine.no}, ${mine.no * 10 + i})
+            ON CONFLICT (trip_id, name) DO NOTHING
+          `;
+        }
+        const after = (await partiesIn(db, trip)).find((x) => x.id === mine.id)!;
+        return json(view(after, null));
+      } catch (err) {
+        console.error("parties: רישום עצמי נכשל", err);
+        return fail("הרישום נכשל", 500);
+      }
+    }
+
+    if (!isAdmin) return fail("רק מנהל הטיול יכול לשנות את רשימת המשתתפים", 403);
 
     const id = typeof body.id === "string" ? body.id : "";
     const label = String(body.label ?? "").trim().slice(0, 60);
@@ -104,6 +147,8 @@ export default async (req: Request) => {
       /* ---- חבורה חדשה ---- */
       const all = await partiesIn(db, trip);
       if (all.length >= MAX_PARTIES) return fail("יותר מדי משתתפים בטיול", 409);
+      /* תווית ריקה מותרת בכוונה: אפשר להזמין בלי לדעת איך לקרוא להם,
+         והם קובעים בעצמם בכניסה הראשונה */
       const no = all.length ? Math.max(...all.map((p) => p.no)) + 1 : 1;
       const token = newToken();
       const pid = newId();

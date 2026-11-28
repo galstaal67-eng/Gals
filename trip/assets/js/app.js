@@ -143,7 +143,12 @@
     if (tabEl.id === "tab-map" && map) setTimeout(() => map.invalidateSize(), 60);
     // השיחה נטענת בכניסה ללשונית, ולא ברקע: סקירה של לשונית סגורה היא
     // בקשות רשת שאיש אינו רואה את תוצאתן
-    if (tabEl.id === "tab-chat" && typeof TripChat !== "undefined") TripChat.open();
+    if (tabEl.id === "tab-chat" && typeof TripChat !== "undefined") {
+      TripChat.open();
+      const wa = waGroupOf(TRIP);
+      const btn = $("#waGroupBtn");
+      if (btn) { btn.hidden = !wa; btn.href = wa || "#"; }
+    }
 
     // בנייד סרגל הלשוניות נגלל אופקית; מוודאים שהנבחרת נראית במלואה
     tabEl.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
@@ -5179,6 +5184,8 @@ ${[marks, line].filter(Boolean).join("\n")}
         ${people.parties.map((x) => partyRow(x, admin)).join("")}
       </div>
 
+      ${waHTML(admin, doc)}
+
       ${admin ? addHTML() : `<p class="pp__note">
           רק מנהל הטיול מזמין משתתפים ומשנה את המסלול. כל השאר —
           העוזר, ההמרה, החבר, ההוצאות והמסמכים — פתוחים לכולם.</p>`}
@@ -5218,6 +5225,33 @@ ${[marks, line].filter(Boolean).join("\n")}
       </div>`;
   }
 
+  /** הקבוצה: המנהל מדביק קישור, וכולם מקבלים כפתור */
+  function waHTML(admin, doc) {
+    const wa = waGroupOf(doc || TripStore.active());
+    if (!admin) {
+      return wa
+        ? `<a class="btn btn--sm pp__wa" target="_blank" rel="noopener" href="${esc(wa)}">
+             📱 קבוצת הוואטסאפ של הטיול</a>`
+        : "";
+    }
+    return `
+      <div class="pp__wa-box">
+        <h3>📱 קבוצת הוואטסאפ</h3>
+        <p class="pp__note">
+          וואטסאפ אינו מאפשר לאפליקציה לפתוח קבוצה. פתחו אותה בעצמכם,
+          הדביקו כאן את <b>קישור ההזמנה</b> שלה — ומאז כל הזמנה שתשלחו
+          תכלול גם אותו.
+        </p>
+        <form class="pp__wa-form" data-pp-wa>
+          <input type="url" data-pp-wa-link value="${esc(wa)}"
+                 placeholder="https://chat.whatsapp.com/..." autocomplete="off" />
+          <button type="submit" class="btn btn--sm btn--primary">שמירה</button>
+        </form>
+        ${wa ? `<a class="btn btn--sm pp__wa" target="_blank" rel="noopener" href="${esc(wa)}">
+            📱 פתיחת הקבוצה</a>` : ""}
+      </div>`;
+  }
+
   function addHTML() {
     if (!addKind) {
       return `<div class="pp__add">
@@ -5229,8 +5263,8 @@ ${[marks, line].filter(Boolean).join("\n")}
     return `
       <form class="pp__form" data-pp-form>
         <h3>${isCouple ? "👫 זוג חדש" : "🧍 משתתף יחיד"}</h3>
-        <label>איך לקרוא להם
-          <input type="text" data-pp-label required
+        <label>איך לקרוא להם <span class="muted">(אפשר להשאיר ריק)</span>
+          <input type="text" data-pp-label
                  placeholder="${isCouple ? "חזי ושרון" : "דני"}" />
         </label>
         <label>מייל
@@ -5262,7 +5296,10 @@ ${[marks, line].filter(Boolean).join("\n")}
     const doc = TripStore.list().find((t) => t.id === people.tripId);
     const title = doc?.meta?.title || "הטיול";
     const link = TripMe.linkFor(x.token);
-    const text = `הוזמנתם לטיול "${title}". הקישור האישי שלכם:\n${link}`;
+    const wa = waGroupOf(doc);
+    const text =
+      `הוזמנתם לטיול "${title}". הקישור האישי שלכם:\n${link}` +
+      (wa ? `\n\nוקבוצת הוואטסאפ של הטיול:\n${wa}` : "");
 
     if (navigator.share) {
       try { await navigator.share({ title: `הזמנה לטיול ${title}`, text }); return; }
@@ -5294,7 +5331,9 @@ ${[marks, line].filter(Boolean).join("\n")}
       const body = await TripMe.join(token);
       const doc = { ...body.trip.doc, id: body.trip.id, updatedAt: body.trip.updatedAt };
       TripStore.adopt(doc);
-      return doc;
+      /* התשובה המלאה ולא רק המסמך: הרישום הקצר צריך לדעת אם לחבורה
+         כבר יש שם — כלומר אם זה הראשון שנכנס או מי שאחריו */
+      return body;
     } catch (err) {
       alert(err.message || "ההצטרפות נכשלה");
       return null;
@@ -5306,7 +5345,7 @@ ${[marks, line].filter(Boolean).join("\n")}
     if (!raw) return;
     let token = raw.trim();
     try { token = new URL(raw, location.href).searchParams.get("join") || token; } catch { /* לא URL */ }
-    acceptInvite(token).then((doc) => { if (doc) location.replace(location.pathname); });
+    acceptInvite(token).then((body) => { if (body) openJoin(body); });
   }
 
   /* ---- החיווט ---- */
@@ -5347,13 +5386,32 @@ ${[marks, line].filter(Boolean).join("\n")}
   });
 
   $("#tripsPeople").addEventListener("submit", async (e) => {
+    const wa = e.target.closest("[data-pp-wa]");
+    if (wa) {
+      e.preventDefault();
+      const link = wa.querySelector("[data-pp-wa-link]").value.trim();
+      if (link && !WA_RE.test(link)) {
+        people.err = "זה אינו קישור הזמנה של קבוצת וואטסאפ (chat.whatsapp.com/…)";
+        return paintPeople();
+      }
+      const doc = TripStore.active();
+      if (!doc) return;
+      doc.meta = doc.meta || {};
+      doc.meta.waGroup = link;
+      TripStore.save(doc);
+      TRIP = doc;
+      people.err = "";
+      toast(link ? "הקבוצה נשמרה. כל הזמנה תכלול אותה." : "הקישור הוסר.");
+      return paintPeople(doc);
+    }
+
     const form = e.target.closest("[data-pp-form]");
     if (!form) return;
     e.preventDefault();
     const label = form.querySelector("[data-pp-label]").value.trim();
     const email = form.querySelector("[data-pp-email]").value.trim();
     const phone = form.querySelector("[data-pp-phone]").value.trim();
-    if (!label) return;
+    /* בלי שם זה בסדר: הם יקבעו אותו בעצמם בכניסה הראשונה */
     try {
       await TripMe.saveParty(people.tripId, { label, kind: addKind, email, phone });
       addKind = null;
@@ -5362,6 +5420,139 @@ ${[marks, line].filter(Boolean).join("\n")}
   });
 
   $("#joinTripBtn").addEventListener("click", askForLink);
+
+  /* ---------------------- רישום בכניסה דרך קישור ---------------------- */
+
+  /**
+   * הרישום הקצר של מי שנכנס עם הזמנה.
+   *
+   * ── שני מצבים, ולא אחד ──
+   * אותו קישור משרת את כל החבורה. מי שפותח אותו **ראשון** קובע את שם
+   * הזוג — ולכן המנהל יכול להזמין בלי לדעת מראש איך לקרוא להם. מי
+   * שפותח אותו **אחריו**, מהטלפון השני, כבר מצטרף אל שם שנקבע ומוסיף
+   * רק את שמו שלו.
+   *
+   * ── ולמה בכלל לבקש שמות ──
+   * לא בשביל נימוס: קיזוז ההוצאות עובד על שמות, ומי שאינו ברשימה אינו
+   * נכנס לחשבון.
+   */
+  let joining = null;              // תשובת ה-join שממתינה לרישום
+
+  function openJoin(info) {
+    joining = info;
+    $("#tripsPicker").hidden = true;
+    $("#tripsWizard").hidden = true;
+    $("#tripsPeople").hidden = true;
+    $("#tripsJoin").hidden = false;
+    overlay().hidden = false;
+    paintJoin();
+  }
+
+  function closeJoin() {
+    joining = null;
+    $("#tripsJoin").hidden = true;
+    closeTrips();
+  }
+
+  function paintJoin(err = "") {
+    const box = $("#tripsJoin");
+    if (!box || !joining) return;
+    const me = joining.me || {};
+    const title = joining.trip?.doc?.meta?.title || "הטיול";
+    const named = Boolean(String(me.label || "").trim());
+    const couple = me.kind !== "single";
+    const slots = named ? 1 : couple ? 2 : 1;
+
+    box.innerHTML = `
+      <div class="ov-head">
+        <h2>🎉 הוזמנתם ל${esc(title)}</h2>
+      </div>
+
+      <p class="jn__lead">${
+        named
+          ? `אתם מצטרפים ל<b>${esc(me.label)}</b>. רק נדע מי הגיע —
+             ההוצאות נרשמות על שמות.`
+          : couple
+          ? "רישום קצר ונכנסים. השמות שתכתבו יהיו גם השם של החבורה שלכם בטיול."
+          : "רישום קצר ונכנסים. השם ישמש גם לרישום ההוצאות."
+      }</p>
+
+      ${err ? `<p class="wiz__err">${esc(err)}</p>` : ""}
+
+      <form class="jn__form" data-jn-form>
+        <div class="jn__row">
+          ${Array.from({ length: slots }, (_, i) => `
+            <label>${named ? "השם שלך" : couple ? `נוסע ${i + 1}` : "השם שלך"}
+              <input type="text" data-jn-name="${i}" ${i === 0 ? "required" : ""}
+                     placeholder="שם" autocomplete="off" /></label>`).join("")}
+        </div>
+        <div class="jn__row">
+          <label>מייל <span class="muted">(לא חובה)</span>
+            <input type="email" data-jn-mail placeholder="name@example.com" autocomplete="off" /></label>
+          <label>נייד <span class="muted">(לא חובה)</span>
+            <input type="tel" data-jn-phone placeholder="054-0000000" inputmode="tel" autocomplete="off" /></label>
+        </div>
+        <div class="jn__acts">
+          <button type="button" class="btn btn--sm" data-jn-skip>דלגו</button>
+          <button type="submit" class="btn btn--primary" data-jn-go>כניסה לטיול</button>
+        </div>
+      </form>
+
+      ${waGroupOf(joining.trip?.doc)
+        ? `<a class="btn btn--sm jn__wa" target="_blank" rel="noopener"
+             href="${esc(waGroupOf(joining.trip.doc))}">📱 הצטרפות לקבוצת הוואטסאפ של הטיול</a>`
+        : ""}`;
+  }
+
+  $("#tripsJoin").addEventListener("click", (e) => {
+    if (e.target.closest("[data-jn-skip]")) return closeJoin();
+  });
+
+  $("#tripsJoin").addEventListener("submit", async (e) => {
+    const f = e.target.closest("[data-jn-form]");
+    if (!f || !joining) return;
+    e.preventDefault();
+
+    const names = $$("[data-jn-name]", f).map((x) => x.value.trim()).filter(Boolean);
+    if (!names.length) return paintJoin("צריך לפחות שם אחד.");
+
+    const me = joining.me || {};
+    const named = Boolean(String(me.label || "").trim());
+    const go = f.querySelector("[data-jn-go]");
+    go.disabled = true;
+
+    try {
+      await TripMe.register(joining.trip.id, {
+        // חבורה שכבר יש לה שם שומרת עליו; הראשון שנרשם הוא שקובע אותו
+        label: named ? me.label : names.join(" ו"),
+        names,
+        email: f.querySelector("[data-jn-mail]").value.trim(),
+        phone: f.querySelector("[data-jn-phone]").value.trim(),
+      });
+      closeJoin();
+      location.reload();           // כניסה נקייה, עם השמות כבר במקום
+    } catch (err) {
+      go.disabled = false;
+      paintJoin(err.message || "הרישום נכשל");
+    }
+  });
+
+  /* ---------------------- קבוצת הוואטסאפ ---------------------- */
+
+  /**
+   * קישור ההזמנה לקבוצת הוואטסאפ של הטיול.
+   *
+   * ── למה המשתמש מדביק אותו ולא האפליקציה יוצרת ──
+   * ‎WhatsApp אינו מאפשר לאפליקציה לפתוח קבוצה רגילה. יש Groups API,
+   * אבל הוא דורש חשבון עסקי מאומת, מספר עסקי ייעודי, ותקרה של שמונה
+   * משתתפים — והקבוצה שייכת לעסק ולא לכם. פתיחה ידנית אורכת עשרים
+   * שניות, והקישור נדבק כאן פעם אחת.
+   */
+  const WA_RE = new RegExp("^https://chat\\.whatsapp\\.com/[A-Za-z0-9]{6,}$");
+  const waGroupOf = (doc) => {
+    const link = String(doc?.meta?.waGroup || "").trim();
+    return WA_RE.test(link) ? link : "";
+  };
 
   /* ---------------------------- מסך הפתיחה ---------------------------- */
 
@@ -5978,9 +6169,10 @@ ${[marks, line].filter(Boolean).join("\n")}
      * בהיסטוריית הדפדפן ובשורת הכתובת.
      */
     const invite = new URLSearchParams(location.search).get("join");
+    let joined = null;
     if (invite) {
       applyTheme();
-      await acceptInvite(invite);
+      joined = await acceptInvite(invite);
       history.replaceState(null, "", location.pathname);
     }
 
@@ -6011,6 +6203,15 @@ ${[marks, line].filter(Boolean).join("\n")}
     state = load();
 
     applyTheme();
+    /*
+     * הרישום הקצר נפתח כאן, לפני שרשרת הרינדור ולא אחריה.
+     *
+     * הוא החלון הראשון שמי שנכנס דרך קישור רואה, ואסור שתקלה בציור
+     * של מסך כלשהו תמנע ממנו להיכנס בכלל. הוא ממילא מכסה את המסך,
+     * כך שאין מה להרוויח מלהציג אותו מאוחר יותר.
+     */
+    if (joined) openJoin(joined);
+
     if (typeof TripAbout !== "undefined") TripAbout.init();
     if (typeof TripChat !== "undefined") {
       TripChat.init({

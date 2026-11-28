@@ -162,6 +162,25 @@ const TripMe = (() => {
     return body;
   }
 
+  /**
+   * רישום עצמי: החבורה קובעת את שמה ואת השמות שבתוכה.
+   *
+   * אינו דורש ניהול — זו החבורה של עצמך. זה מה שמאפשר למנהל להזמין
+   * בלי לדעת מראש איך לקרוא לזוג.
+   */
+  async function register(tripId, data) {
+    const res = await fetch(`/api/parties?trip=${encodeURIComponent(tripId)}`, {
+      method: "POST",
+      headers: headers({ "content-type": "application/json" }),
+      body: JSON.stringify({ self: true, ...data }),
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(body?.error || "הרישום נכשל");
+    const k = keyOf(tripId);
+    if (k && body?.label) { k.label = body.label; save(); }
+    return body;
+  }
+
   async function saveParty(tripId, party) {
     const res = await fetch(`/api/parties?trip=${encodeURIComponent(tripId)}`, {
       method: "POST",
@@ -191,7 +210,7 @@ const TripMe = (() => {
 
   return {
     headers, role, canEdit, isAdmin, keyOf, remember, forget, setRole,
-    join, claim, parties, saveParty, removeParty, linkFor,
+    join, claim, parties, saveParty, removeParty, linkFor, register,
     tokens: () => tokens(),
   };
 })();
