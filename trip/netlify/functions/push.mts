@@ -3,6 +3,7 @@ import { getDatabase } from "@netlify/database";
 import { json, fail, tripIdOf, NO_TRIP } from "../lib/shared.mts";
 import { accessTo } from "../lib/access.mts";
 import { vapid, saveSub } from "../lib/push.mts";
+import { WINDOW } from "../../assets/js/countdown.mjs";
 
 /**
  * /api/push — הרשמה להתראות ספירה לאחור.
@@ -20,7 +21,9 @@ export default async (req: Request) => {
   if (req.method === "GET") {
     try {
       const { publicKey } = await vapid(db);
-      return json({ publicKey });
+      /* מתוך כמה ימים לפני היציאה מתחילות התזכורות. נקרא מאותו מודול
+         שמחולל את הטקסט, כדי שהאפליקציה לא תבטיח חלון אחר מזה שבשרת. */
+      return json({ publicKey, window: WINDOW });
     } catch (err) {
       console.error("push: מפתח ציבורי נכשל", err);
       return fail("ההתראות אינן זמינות כרגע", 503);
