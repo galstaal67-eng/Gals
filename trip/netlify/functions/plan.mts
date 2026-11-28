@@ -219,7 +219,31 @@ interface Brief {
   currency: string;
   musts: string;
   limits: string;
+  /* null = לא נשאלו. true = פעם ראשונה ביעד. false = כבר היו שם. */
+  firstTime: boolean | null;
 }
+
+/**
+ * ביקור ראשון או חוזר — שתי תוכניות שונות לאותה עיר.
+ *
+ * מי שמגיע בפעם הראשונה ויחמיץ את הדבר המובן מאליו יצטער עליו; מי
+ * שכבר היה שם ויקבל שוב את אותה רשימה קיבל טיול שכבר עשה. זו אינה
+ * העדפת סגנון אלא שינוי בתוכן עצמו, ולכן זה כלל בנייה ולא שורה
+ * ברשימת ההעדפות.
+ */
+const VISIT = {
+  first:
+    "זה הביקור הראשון שלהם ביעד. הכנס את מה שאסור לפספס — האתרים " +
+    "שמי שיחזור הביתה בלעדיהם יצטער. אל תחשוש מהמובן מאליו: הוא מובן " +
+    "מאליו כי הוא באמת שווה את זה. שלב בין האתרים המרכזיים לבין " +
+    "הסביבה שלהם, כדי שהיום לא יהיה רשימת מטלות.",
+  again:
+    "הם כבר היו ביעד הזה. אל תתכנן שוב את האתרים המרכזיים אלא אם יש " +
+    "סיבה ממשית לחזור אליהם (עונה אחרת, תערוכה, נוף שמשתנה). לך על " +
+    "שכונות שלא מופיעות במדריכים, מוזיאונים קטנים, שווקים מקומיים, " +
+    "טיולי יום מהעיר, ומקומות שתושבים הולכים אליהם. ציין בקצרה למה " +
+    "בחרת כל מקום — מה בו שמצדיק ביקור שני ליעד.",
+} as const;
 
 function readBrief(raw: Record<string, unknown>): Brief | string {
   const kind = kindOf(raw.kind);
@@ -250,6 +274,8 @@ function readBrief(raw: Record<string, unknown>): Brief | string {
 
   return {
     kind,
+    firstTime:
+      typeof raw.firstTime === "boolean" ? raw.firstTime : null,
     stops: stops.slice(0, 12),
     from,
     to,
@@ -317,6 +343,7 @@ function briefText(b: Brief): string {
     b.outTime ? `שעת ההגעה ביום הראשון: ${b.outTime}.` : "",
     b.backTime ? `שעת היציאה ביום האחרון: ${b.backTime}.` : "",
     `${b.travellers} נוסעים. ${PACE[b.pace]}`,
+    b.firstTime === null ? "" : b.firstTime ? VISIT.first : VISIT.again,
     b.interests.length ? `מה מעניין אותם: ${b.interests.join(", ")}.` : "",
     BUDGET[b.budget] || "",
     LODGING[b.lodging] ? `לינה: ${LODGING[b.lodging]}.` : "",

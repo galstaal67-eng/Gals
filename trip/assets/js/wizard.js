@@ -103,6 +103,9 @@ const TripWizard = (() => {
       stops: [{ name: "", nights: 3, place: null, state: "" }],
       from: soon, to: back,
       outTime: "", backTime: "",
+      /* null = עוד לא ענו. נשאל רק בטיול עיר, שבו זה משנה את התוכן
+         ולא רק את הסגנון. */
+      firstTime: null,
       /*
        * החבורות. הראשונה היא תמיד מי שפותח את הטיול, ולכן היא גם
        * המנהל. כל אחת היא זוג או יחיד — וטיול יכול להיות כל תערובת
@@ -325,7 +328,8 @@ const TripWizard = (() => {
                 : `נשארו ${-gap} לילות בלי יעד. אחלק אותם בין היעדים שבחרתם.`
             }</p>`
           : ""
-      }`;
+      }
+      ${viewFirst()}`;
   }
 
   function stopNote(s) {
@@ -335,6 +339,48 @@ const TripWizard = (() => {
       return `📍 ${esc([s.place.name, s.place.admin, s.place.country].filter(Boolean).join(", "))}`;
     }
     return "";
+  }
+
+  /**
+   * ביקור ראשון או חוזר.
+   *
+   * ── למה רק בטיול עיר ──
+   * בעיר ההבדל הוא בתוכן: מי שבא בפעם הראשונה צריך את מה שאסור
+   * לפספס, ומי שכבר היה צריך בדיוק את ההפך. בטרק, ברכיבה או בקרוואן
+   * המסלול נקבע מהשטח ומהמרחקים, והשאלה הזו לא הייתה משנה אותו.
+   *
+   * ── ואי-מענה הוא תשובה ──
+   * זוג שהיה בעיר פעם אחת לפני עשר שנים אינו "כבר היה" ואינו "פעם
+   * ראשונה". השאלה אינה חוסמת את ההמשך, ובלי תשובה השרת פשוט אינו
+   * מקבל את הכלל — עדיף מלאלץ בחירה באחת משתי תשובות שגויות.
+   */
+  function viewFirst() {
+    if (b.kind !== "city") return "";
+    /* השם נלקח מהשדה עצמו ולא מהיעד שאותר: הכתיבה אינה מציירת מחדש
+       (אחרת השדה היה מאבד מיקוד), ולכן "ליסבון" קיים כאן לפני שהאיתור
+       חזר. כשאין עדיין שם — שאלה כללית. */
+    const one = b.stops.length === 1;
+    const name = one ? String(b.stops[0]?.name || "").trim() : "";
+
+    const opt = (v, t, d) => `
+      <button type="button" class="wz__opt${b.firstTime === v ? " is-on" : ""}"
+              role="radio" aria-checked="${b.firstTime === v}"
+              data-wz-first="${v === null ? "skip" : v}">
+        <b>${esc(t)}</b><small>${esc(d)}</small>
+      </button>`;
+
+    return `
+      <div class="wz__grp">
+        <span class="wz__lbl">${
+          name
+            ? `הביקור הראשון שלכם ב${esc(name)}?`
+            : one ? "הביקור הראשון שלכם ביעד?" : "הביקור הראשון שלכם ביעדים האלה?"
+        }</span>
+        <div class="wz__choice" role="radiogroup" aria-label="ביקור ראשון או חוזר">
+          ${opt(true, "כן, פעם ראשונה", "נכניס את מה שאסור לפספס")}
+          ${opt(false, "כבר היינו", "נדלג על המובן מאליו ונלך לפחות מוכר")}
+        </div>
+      </div>`;
   }
 
   /* ---------- מתי ---------- */
@@ -538,6 +584,8 @@ const TripWizard = (() => {
       interests: b.interests,
       budget: b.budget,
       lodging: b.lodging,
+      /* רק בטיול עיר: בשאר הסוגים המסלול נקבע מהשטח ומהמרחקים */
+      firstTime: b.kind === "city" ? b.firstTime : null,
       travellers: b.parties.flatMap((p) => p.names).filter((x) => x.trim()).length || 2,
       currency: b.currency,
       musts: b.musts,
@@ -693,6 +741,14 @@ const TripWizard = (() => {
         /* השם הראשון נשמר במעבר: מי שהקליד שם ואז גילה שהוא נוסע לבד
            לא אמור להקליד אותו שוב */
         party.names = to === "single" ? [party.names[0] || ""] : [party.names[0] || "", ""];
+        return paint();
+      }
+
+      const fst = t.closest("[data-wz-first]");
+      if (fst) {
+        const v = fst.dataset.wzFirst === "true";
+        // לחיצה שנייה על אותה תשובה מבטלת אותה
+        b.firstTime = b.firstTime === v ? null : v;
         return paint();
       }
 
