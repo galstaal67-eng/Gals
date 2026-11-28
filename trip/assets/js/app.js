@@ -141,6 +141,9 @@
     });
     // Leaflet מחשב גודל שגוי כשהמכל היה מוסתר — מרעננים בעת חשיפה
     if (tabEl.id === "tab-map" && map) setTimeout(() => map.invalidateSize(), 60);
+    // השיחה נטענת בכניסה ללשונית, ולא ברקע: סקירה של לשונית סגורה היא
+    // בקשות רשת שאיש אינו רואה את תוצאתן
+    if (tabEl.id === "tab-chat" && typeof TripChat !== "undefined") TripChat.open();
 
     // בנייד סרגל הלשוניות נגלל אופקית; מוודאים שהנבחרת נראית במלואה
     tabEl.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
@@ -5081,6 +5084,7 @@ ${[marks, line].filter(Boolean).join("\n")}
   /* לחיצה על ההתראה פותחת את היום שהיא דיברה עליו */
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.addEventListener("message", (e) => {
+      if (e.data?.openChat) return selectTab($("#tab-chat"));
       const n = Number(e.data?.openDay);
       if (n) openDayModal(n);
     });
@@ -5617,15 +5621,29 @@ ${[marks, line].filter(Boolean).join("\n")}
       return;
     }
 
+    /*
+     * התכנון הוא לולאה ולא שלב.
+     *
+     * מה שהאשף מייצר הוא טיוטה ראשונה, לא תוצאה. מכאן עורכים, מבקשים
+     * מהעוזר גרסה אחרת, ושומעים מה השותפים אומרים — שוב ושוב — עד
+     * שמחליטים שזה מספיק. הכפתור נקרא "פתיחת הטיול" ולא "סגירת
+     * התכנון" כי זה מה שקורה בפועל: מרגע הלחיצה זה טיול, ולא תוכנית.
+     */
+    const waiting = typeof TripChat !== "undefined" ? TripChat.openCount() : 0;
+
     bar.innerHTML = planning
       ? `<span class="stage__txt"><b>🛠️ הטיול בתכנון</b>
-           ערכו, סדרו ובקשו שינויים מהעוזר. כשזה נראה טוב — סגרו את התכנון.</span>
+           ערכו ימים, בקשו מהעוזר גרסה אחרת, ושמעו מה השותפים מבקשים.
+           כשזה נראה טוב — פותחים את הטיול.</span>
+         <button type="button" class="btn btn--sm" data-chat-tab>💬 שיחת התכנון${
+           waiting ? ` <span class="stage__n">${waiting}</span>` : ""
+         }</button>
          <button type="button" class="btn btn--sm btn--primary" data-stage="ready">
-           ✓ סגירת התכנון</button>`
-      : `<span class="stage__txt"><b>✅ התכנון סגור</b>
+           🚀 פתיחת הטיול</button>`
+      : `<span class="stage__txt"><b>✅ הטיול פתוח</b>
            מכאן זה הכנות: מה להזמין, מה לארוז ומה לבדוק לפני היציאה.</span>
          <button type="button" class="btn btn--sm btn--primary" data-prep>🧳 הכנות ליציאה</button>
-         <button type="button" class="btn btn--sm" data-stage="planning">פתיחה לעריכה</button>`;
+         <button type="button" class="btn btn--sm" data-stage="planning">חזרה לתכנון</button>`;
   }
 
   /** קופץ אל רשימות ההכנה שבלשונית המידע ומדגיש אותן לרגע */
@@ -5640,13 +5658,19 @@ ${[marks, line].filter(Boolean).join("\n")}
 
   document.addEventListener("click", (e) => {
     if (e.target.closest("[data-people-active]")) return openPeople(TripStore.activeId());
+    if (e.target.closest("[data-chat-tab]")) return selectTab($("#tab-chat"));
 
     const st = e.target.closest("[data-stage]");
     if (st) {
       const next = st.dataset.stage;
       if (next === "ready") {
         const n = (TRIP.days || []).filter((d) => !(d.plan || []).length).length;
-        if (n && !confirm(`ל-${n} ימים עדיין אין לוח זמנים. לסגור את התכנון בכל זאת?`)) return;
+        if (n && !confirm(`ל-${n} ימים עדיין אין לוח זמנים. לפתוח את הטיול בכל זאת?`)) return;
+        /* בקשה פתוחה בשיחה היא משהו שמישהו מחכה לתשובה עליו */
+        const waiting = typeof TripChat !== "undefined" ? TripChat.openCount() : 0;
+        if (waiting && !confirm(
+          `יש ${waiting} ${waiting === 1 ? "בקשה שעוד לא טופלה" : "בקשות שעוד לא טופלו"} בשיחת התכנון. לפתוח את הטיול בכל זאת?`
+        )) return;
       }
       TripStore.stage(TRIP.id, next);
       TRIP.stage = next;
@@ -5987,6 +6011,17 @@ ${[marks, line].filter(Boolean).join("\n")}
 
     applyTheme();
     if (typeof TripAbout !== "undefined") TripAbout.init();
+    if (typeof TripChat !== "undefined") {
+      TripChat.init({
+        tripId: () => TripStore.activeId(),
+        isActive: () => $("#tab-chat")?.getAttribute("aria-selected") === "true",
+      });
+      // הודעה חדשה הגיעה כהתראה — פותחים את השיחה
+      if (new URLSearchParams(location.search).get("chat")) {
+        selectTab($("#tab-chat"));
+        history.replaceState(null, "", location.pathname);
+      }
+    }
     bindJourney();
     setInterval(tickCountdown, 60_000);
     // חצי דקה: שעת עלייה למטוס היא רגע שרוצים לראות בלי לרענן

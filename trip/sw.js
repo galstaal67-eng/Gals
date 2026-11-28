@@ -24,7 +24,7 @@
    המטמונים הישנים נמחקים בהפעלה.
    ========================================================================= */
 
-const CACHE = "trip-v14";
+const CACHE = "trip-v15";
 
 /** מה שנשמר כבר בהתקנה, כדי שהפתיחה הראשונה בלי רשת תעבוד */
 const SHELL = [
@@ -47,6 +47,7 @@ const SHELL = [
   "./assets/js/route.js",
   "./assets/js/scene.js",
   "./assets/js/about.js",
+  "./assets/js/chat.js",
   "./assets/js/countdown.mjs",
   "./assets/js/guide.js",
   "./assets/js/live.js",
@@ -173,15 +174,17 @@ self.addEventListener("notificationclick", (e) => {
     (async () => {
       /* חלון פתוח עדיף על חדש: מי שכבר באפליקציה לא רוצה עותק שני
          שלה, והודעה פנימית מספיקה כדי לפתוח את היום הנכון. */
+      const chat = Boolean(e.notification.data?.chat);
       const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       for (const c of open) {
         if ("focus" in c) {
           await c.focus();
-          if (day) c.postMessage({ openDay: day });
+          if (chat) c.postMessage({ openChat: true });
+          else if (day) c.postMessage({ openDay: day });
           return;
         }
       }
-      await self.clients.openWindow(day ? `./?day=${day}` : "./");
+      await self.clients.openWindow(chat ? "./?chat=1" : day ? `./?day=${day}` : "./");
     })()
   );
 });

@@ -362,6 +362,7 @@
     <button class="tab" role="tab" id="tab-food"     aria-controls="view-food"     aria-selected="false">🍽️ אוכל</button>
     <button class="tab" role="tab" id="tab-flights"  aria-controls="view-flights"  aria-selected="false">✈️ טיסות</button>
     <button class="tab" role="tab" id="tab-docs"     aria-controls="view-docs"     aria-selected="false">🎫 מסמכים</button>
+    <button class="tab" role="tab" id="tab-chat"     aria-controls="view-chat"     aria-selected="false">💬 שיחה</button>
     <button class="tab" role="tab" id="tab-tips"     aria-controls="view-tips"     aria-selected="false">💡 שיפורים</button>
     <button class="tab" role="tab" id="tab-cost"     aria-controls="view-cost"     aria-selected="false">💰 תכנון עלויות</button>
     <button class="tab" role="tab" id="tab-expenses" aria-controls="view-expenses" aria-selected="false">💸 הוצאות בפועל</button>
@@ -482,6 +483,18 @@
       <h2 class="sr-only">מסמכי הטיול</h2>
       <div id="docsView"></div>
     </div>
+  </section>
+
+  <!-- ============================================ VIEW: CHAT ======== -->
+  <!-- שיחת התכנון: בקשות לשינויים מכל המשתתפים, והמנהל מסמן מה נכנס
+       לתוכנית. התוכן נבנה ב-chat.js. -->
+  <section class="view" id="view-chat" role="tabpanel" aria-labelledby="tab-chat">
+    <div class="section-head">
+      <h2>שיחת התכנון</h2>
+      <p>בקשות לשינויים, שאלות והערות. כל מי שבטיול רואה, ומנהל הטיול
+         מסמן מה כבר נכנס לתוכנית.</p>
+    </div>
+    <div class="chat" id="chatView"></div>
   </section>
 
   <section class="view" id="view-flights" role="tabpanel" aria-labelledby="tab-flights">
@@ -817,6 +830,7 @@
 <script src="assets/js/route.js"></script>
 <script src="assets/js/scene.js"></script>
 <script src="assets/js/about.js"></script>
+<script src="assets/js/chat.js"></script>
 <script src="assets/js/guide.js"></script>
 <script src="assets/js/live.js"></script>
 <script src="assets/js/food.js"></script>
