@@ -6231,17 +6231,6 @@ ${[marks, line].filter(Boolean).join("\n")}
       }
     });
 
-    $("#watchNow").addEventListener("click", async (e) => {
-      const btn = e.currentTarget;
-      btn.disabled = true;
-      btn.textContent = "בודק…";
-      await TripWatch.check(true);
-      btn.disabled = false;
-      btn.textContent = "🔎 בדיקה עכשיו";
-      renderWatch();
-      renderNow();
-    });
-
     // שכבת המידע החיצוני. היא מקבלת גישה לטיול, ללשוניות ולשערים —
     // ולא לשום משתנה פנימי אחר.
     LiveView.init({

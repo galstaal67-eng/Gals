@@ -33,7 +33,8 @@ const TripWatch = (() => {
     { key: "full", label: "מלאה", every: 15, note: "בדיקה כל רבע שעה" },
     { key: "partial", label: "חלקית", every: 60, note: "בדיקה כל שעה" },
     { key: "quiet", label: "שקטה", every: 240, note: "בדיקה כל ארבע שעות" },
-    { key: "off", label: "ללא", every: 0, note: "בודק רק כשלוחצים" },
+    // "בודק רק כשלוחצים" היה נכון כשהייתה כאן בדיקה ידנית; עכשיו אין
+    { key: "off", label: "ללא", every: 0, note: "אינו יוצא לבדוק" },
   ];
 
   let host = null;        // { context(), onFound() }
