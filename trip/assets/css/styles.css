@@ -13,6 +13,10 @@
   --below: #120e1f;
   --below-line: #271e3d;
 
+  /* הסרגל עצמו: סגול כהה, זהה בשתי הערכות. ראו ‎.nav */
+  --nav-bg: #2b2145;
+  --nav-line: #3b2d5c;
+
   --line: rgba(255, 255, 255, 0.09);
   --line-strong: rgba(255, 255, 255, 0.16);
 
@@ -198,17 +202,35 @@ html[data-theme="light"] .stat { background: #fff; }
 /* הסרגל יושב מתחת למבט העל ולפס ההתרעה, ופותח את החלק המפורט של הדף.
    כשגוללים הוא נדבק לראש המסך, ולכן הרקע חייב להיות אטום מספיק כדי
    שתוכן שעובר מתחתיו לא ייקרא דרכו. */
+
+/*
+ * הרקע סגול כהה — ובשתי הערכות אותו צבע.
+ *
+ * הסרגל הוא הגבול בין הטיול שמעליו לכלים שמתחתיו, וגבול צריך להיות
+ * הדבר הכהה על המסך ולא עוד גוון של אותו בהיר. בערכה הכהה הוא דווקא
+ * **בהיר** מהדף, מאותה סיבה הפוכה: גבול שלא רואים אינו גבול.
+ *
+ * ומכיוון שהרקע כהה תמיד, גם הטקסט שבתוכו בהיר תמיד — הכללים שלמטה
+ * אינם תלויים בערכה, ואין להם גרסה שנייה.
+ */
 .nav {
   /* מתחת לרצועת השעונים, שהיא הדבר היחיד שקבוע מעליו */
   position: sticky; top: var(--clock-h); z-index: 900;
-  background: color-mix(in srgb, var(--ink-800) 92%, transparent);
+  background: color-mix(in srgb, var(--nav-bg) 94%, transparent);
   backdrop-filter: blur(14px) saturate(1.4);
-  border-block: 1px solid var(--line-strong);
+  border-block: 1px solid var(--nav-line);
   box-shadow: 0 6px 18px -14px rgba(0, 0, 0, .9);
 }
-[data-theme="light"] .nav {
-  background: color-mix(in srgb, #e8edf6 92%, transparent);
+
+/* הכפתורים שבתוכו: בהירים על הסגול, בשתי הערכות */
+.nav .tab { color: rgba(255, 255, 255, .74); }
+.nav .tab:hover { color: #fff; background: rgba(255, 255, 255, .1); }
+.nav .icon-btn {
+  background: rgba(255, 255, 255, .08);
+  border-color: rgba(255, 255, 255, .18);
+  color: rgba(255, 255, 255, .82);
 }
+.nav .icon-btn:hover { color: #fff; border-color: rgba(255, 255, 255, .42); }
 
 .nav__inner {
   display: flex; align-items: center; gap: .4rem;
