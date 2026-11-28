@@ -1,13 +1,15 @@
-import { createRequire } from "node:module";
-import type * as WebPush from "web-push";
+import * as webpush from "web-push";
 import { newId } from "./shared.mts";
 
 /*
- * web-push הוא CommonJS, ו-`import webpush from "web-push"` נכשל בבנייה
- * של Netlify: "does not provide an export named 'default'". createRequire
- * הוא הדרך שתמיד עובדת לטעינת מודול CJS מתוך ESM.
+ * ‎import * as ולא import ברירת מחדל.
+ *
+ * web-push הוא CommonJS. ‎`import webpush from "web-push"` נכשל בהרצה —
+ * "does not provide an export named 'default'" — ו-createRequire נכשל
+ * אחרת: הבנאי של Netlify רואה רק ייבוא **סטטי**, ולכן חבילה שנטענת
+ * ב-require דינמי אינה נארזת כלל ("Cannot find module"). ייבוא מרחב
+ * שמות הוא היחיד שגם נארז וגם נותן את הפונקציות.
  */
-const webpush = createRequire(import.meta.url)("web-push") as typeof WebPush;
 import type { Db } from "./access.mts";
 
 /* =========================================================================
