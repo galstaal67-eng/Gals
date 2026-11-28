@@ -16,6 +16,18 @@
   /** הטיול הפעיל. נקבע ב-init ומוחלף ב-switchTrip. */
   let TRIP = null;
 
+  /*
+   * מחולל הספירה לאחור, משותף עם השרת.
+   *
+   * נטען דינמית כי הוא מודול ES ו-app.js הוא סקריפט קלאסי. עד שהוא
+   * מגיע הקוביה מציגה את הגרסה הקצרה, ומיד כשהוא כאן היא מצוירת שוב —
+   * שבריר שנייה, ובלי לעכב את הטעינה הראשונה.
+   */
+  let Countdown = null;
+  import("./countdown.mjs")
+    .then((m) => { Countdown = m; if (TRIP) renderNow(); })
+    .catch(() => { /* בלי המודול, הקוביה אומרת רק כמה ימים נשארו */ });
+
   /** מפתח האחסון המקומי משויך לטיול — אחרת הוצאות זולגות בין טיולים */
   const storeKey = () => `trip:${TRIP?.id || "none"}:v1`;
 
@@ -639,26 +651,54 @@
     }
 
     /* ---------- לפני ואחרי ---------- */
+    /*
+     * הספירה לאחור.
+     *
+     * ── למה לא רק מונה ──
+     * "עוד 12 ימים" הוא מספר, ולא תזכורת. כל יום נבחרת זווית אחרת מתוך
+     * הטיול עצמו — מה מחכה ביום מסוים, טיפ שנכתב לאותו יום, פריט ציוד
+     * שעוד לא סומן, משהו שעוד לא סודר — וזה מה שהופך אותה למשהו ששווה
+     * לפתוח. הטקסט נבנה ב-countdown.mjs, שמשותף עם ההתראה שהשרת שולח:
+     * שתי גרסאות היו אומרות דברים שונים על אותו יום.
+     *
+     * ── ובלי טיסה ──
+     * קודם הכרטיס הזה הופיע רק כשהיה כרטיס טיסה במסמך. טרק רגלי או
+     * סופ"ש ברכב הם טיול לכל דבר, והספירה שלהם לא פחות מתוחה.
+     */
     const out = f.out;
     const start = new Date(TRIP.meta.startDate).getTime();
     const nowTs = new Date(`${today}T12:00:00`).getTime();
-    if (out?.date && nowTs < start) {
-      const days = Math.ceil((new Date(out.date + "T12:00:00").getTime() - nowTs) / 86400000);
+    if (nowTs < start) {
+      const left = Math.round((start - nowTs) / 86400000);
+      const msg = Countdown
+        ? Countdown.compose(TRIP, left, state.packing || {})
+        : null;
+      const flight = out?.date
+        ? `${placeName(out.from)} → ${placeName(out.to)} · המראה ב-${out.dep}${
+            out.date ? " · " + fullDate(out.date) : ""
+          }`
+        : "";
+
       return {
         tone: "pre",
         icon: "🧳",
-        title: days <= 1 ? "יוצאים מחר" : `עוד ${days} ימים ליציאה`,
-        main: `${placeName(out.from)} → ${placeName(out.to)} · המראה ב-${out.dep}${
-          out.date ? " · " + fullDate(out.date) : ""
-        }`,
+        title: msg ? msg.title : left <= 1 ? "יוצאים מחר" : `עוד ${left} ימים ליציאה`,
+        main: msg ? msg.body : flight || "הטיול מתקרב.",
+        sub: msg ? flight : "",
         facts: [
-          out.flightNo && `✈️ ${out.flightNo}`,
-          (String(out.from || "").match(/טרמינל\s*(\S+)/) || [])[1] &&
+          out?.flightNo && `✈️ ${out.flightNo}`,
+          (String(out?.from || "").match(/טרמינל\s*(\S+)/) || [])[1] &&
             `טרמינל ${(out.from.match(/טרמינל\s*(\S+)/) || [])[1]}`,
         ].filter(Boolean),
-        pass: "out",
-        status: out.flightNo,
-        next: "ביום הטיסה אלווה אתכם מהבית ועד המלון — מתי לצאת, מתי לעלות, ואיך מגיעים",
+        pass: out?.date ? "out" : null,
+        status: out?.flightNo,
+        /* היום שההודעה מדברת עליו — בלחיצה אחת רואים אותו במלואו */
+        peek: msg?.dayN || null,
+        /* ההרשמה מוצעת כאן ולא בטעינה: זה הרגע שבו היא מובנת מאליה */
+        bell: !pushOn(),
+        next: out?.date
+          ? "ביום הטיסה אלווה אתכם מהבית ועד המלון — מתי לצאת, מתי לעלות, ואיך מגיעים"
+          : "",
       };
     }
     return null;
@@ -1426,6 +1466,10 @@
              data-pass-leg="${esc(card.pass)}">🎫 כרטיס עלייה</button>` : ""}
         ${card.ticket ? `<button class="btn btn--sm btn--primary"
              data-doc-open="${esc(card.ticket)}">🎟️ הצג את הכרטיס</button>` : ""}
+        ${card.peek ? `<button class="btn btn--sm" data-ov-open="${card.peek}"
+             title="הפירוט המלא של היום הזה">📅 לראות את יום ${card.peek}</button>` : ""}
+        ${card.bell ? `<button class="btn btn--sm" data-push-on
+             title="תזכורת כל יום עד היציאה, גם כשהאפליקציה סגורה">🔔 תזכורת יומית</button>` : ""}
         ${card.status ? `<a class="btn btn--sm" target="_blank" rel="noopener"
              title="סטטוס הטיסה, עיכובים ושער — נפתח בחיפוש"
              href="${esc(statusLink(card.status))}">🔄 סטטוס</a>` : ""}
@@ -4962,6 +5006,87 @@ ${[marks, line].filter(Boolean).join("\n")}
   }
 
   /* ==================================================================== */
+  /*  התראות ספירה לאחור                                                  */
+  /* ==================================================================== */
+
+  /**
+   * התזכורת היומית שלפני הטיול, כשהאפליקציה סגורה.
+   *
+   * ── למה בכלל הרשמה ──
+   * ‎Notification מתוך הדף עובד רק כל עוד הדף פתוח. בשלושת השבועות
+   * שלפני טיול אף אחד לא משאיר אותו פתוח, ולכן ההודעה חייבת להישלח
+   * מהשרת — וזה דורש מנוי Web Push לכל דפדפן.
+   *
+   * ── ולמה רק בלחיצה ──
+   * דפדפן שמציג בקשת הרשאה בטעינה הוא דפדפן שנסגר. הכפתור יושב על
+   * הקוביה של הספירה לאחור, כלומר בדיוק ברגע שבו הבקשה מובנת מאליה.
+   */
+  const PUSH_KEY = "push:on";
+
+  const pushReady = () =>
+    "serviceWorker" in navigator && "PushManager" in window && window.Notification;
+
+  const pushOn = () =>
+    pushReady() && Notification.permission === "granted" &&
+    localStorage.getItem(PUSH_KEY) === "1";
+
+  /** base64url → Uint8Array, כפי ש-PushManager דורש */
+  function keyBytes(b64) {
+    const pad = "=".repeat((4 - (b64.length % 4)) % 4);
+    const raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+    return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+  }
+
+  async function enablePush() {
+    if (!pushReady()) return toast("הדפדפן הזה אינו תומך בהתראות.");
+
+    const perm = await Notification.requestPermission();
+    if (perm !== "granted") return toast("בלי הרשאה אי אפשר לשלוח תזכורת.");
+
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const res = await fetch("/api/push");
+      const { publicKey } = await res.json();
+      if (!publicKey) throw new Error("ההתראות אינן מוגדרות בשרת");
+
+      /* מנוי קיים נשמר: הרשמה חוזרת עם מפתח אחר הייתה נדחית */
+      const sub =
+        (await reg.pushManager.getSubscription()) ||
+        (await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: keyBytes(publicKey),
+        }));
+
+      const save = await fetch(
+        `/api/push?trip=${encodeURIComponent(TripStore.activeId())}`,
+        {
+          method: "POST",
+          headers: TripMe.headers({ "content-type": "application/json" }),
+          body: JSON.stringify(sub.toJSON()),
+        }
+      );
+      if (!save.ok) {
+        const body = await save.json().catch(() => null);
+        throw new Error(body?.error || "ההרשמה נכשלה");
+      }
+
+      localStorage.setItem(PUSH_KEY, "1");
+      toast("מעכשיו תקבלו תזכורת כל יום עד היציאה.");
+      renderNow();
+    } catch (err) {
+      toast(err.message || "ההרשמה להתראות נכשלה.");
+    }
+  }
+
+  /* לחיצה על ההתראה פותחת את היום שהיא דיברה עליו */
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.addEventListener("message", (e) => {
+      const n = Number(e.data?.openDay);
+      if (n) openDayModal(n);
+    });
+  }
+
+  /* ==================================================================== */
   /*  מי בטיול                                                            */
   /* ==================================================================== */
 
@@ -5895,6 +6020,7 @@ ${[marks, line].filter(Boolean).join("\n")}
         "[data-pass-leg],[data-add-exp],[data-food-near],[data-now-settings],a[href]"
       )) closeBuddy();
 
+      if (e.target.closest("[data-push-on]")) return enablePush();
       if (e.target.closest("[data-now-bell]")) return askNotify();
 
       if (e.target.closest("[data-now-settings]")) {

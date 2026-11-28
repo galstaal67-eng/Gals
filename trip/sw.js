@@ -24,7 +24,7 @@
    המטמונים הישנים נמחקים בהפעלה.
    ========================================================================= */
 
-const CACHE = "trip-v9";
+const CACHE = "trip-v10";
 
 /** מה שנשמר כבר בהתקנה, כדי שהפתיחה הראשונה בלי רשת תעבוד */
 const SHELL = [
@@ -47,6 +47,7 @@ const SHELL = [
   "./assets/js/route.js",
   "./assets/js/scene.js",
   "./assets/js/about.js",
+  "./assets/js/countdown.mjs",
   "./assets/js/guide.js",
   "./assets/js/live.js",
   "./assets/js/food.js",
@@ -134,6 +135,53 @@ self.addEventListener("fetch", (e) => {
         })
         .catch(() => null);
       return hit || (await net) || Response.error();
+    })()
+  );
+});
+
+/* =========================================================================
+   התראות — התזכורת היומית שלפני הטיול.
+
+   היא נשלחת מהשרת (countdown-cron), ולכן היא מגיעה גם כשהאפליקציה
+   סגורה. זה כל ההבדל בינה לבין התרעה שמוצגת מתוך הדף: תזכורת שמגיעה
+   רק למי שפתח את האפליקציה אינה תזכורת.
+   ========================================================================= */
+
+self.addEventListener("push", (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = {}; }
+
+  e.waitUntil(
+    self.registration.showNotification(d.title || "הטיול מתקרב 🧳", {
+      body: d.body || "",
+      // אותו tag לכל טיול: תזכורת חדשה מחליפה את אתמול ואינה נערמת
+      tag: d.tag || "countdown",
+      icon: "./assets/icons/icon-192.png",
+      badge: "./assets/icons/icon-192.png",
+      dir: "rtl",
+      lang: "he",
+      data: { day: d.day || null },
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const day = e.notification.data?.day || null;
+
+  e.waitUntil(
+    (async () => {
+      /* חלון פתוח עדיף על חדש: מי שכבר באפליקציה לא רוצה עותק שני
+         שלה, והודעה פנימית מספיקה כדי לפתוח את היום הנכון. */
+      const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      for (const c of open) {
+        if ("focus" in c) {
+          await c.focus();
+          if (day) c.postMessage({ openDay: day });
+          return;
+        }
+      }
+      await self.clients.openWindow(day ? `./?day=${day}` : "./");
     })()
   );
 });
