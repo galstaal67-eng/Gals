@@ -1052,7 +1052,17 @@ const DayRoute = (() => {
             <span class="rt__now-tag">תחנה ${i + 1} מתוך ${list.length}${
               m.time ? ` · ${esc(m.time)}` : ""
             }${done ? " · היינו" : miss ? " · פוספסה" : ""}</span>
-            <h3>${esc(p.name)}</h3>
+            <h3>${esc(p.name)}${
+               typeof TripAbout === "undefined"
+                 ? ""
+                 : TripAbout.button({
+                     name: p.name,
+                     city: day.region || "",
+                     country: ctx.country ? ctx.country() : "",
+                     kind: p.type || "",
+                     note: m.text || "",
+                   })
+             }</h3>
             <span class="rt__now-kind">${esc(ctx.label(p.type) || "")}</span>
           </div>
         </header>

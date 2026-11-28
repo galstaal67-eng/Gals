@@ -46,6 +46,7 @@ const SHELL = [
   "./assets/js/watch.js",
   "./assets/js/route.js",
   "./assets/js/scene.js",
+  "./assets/js/about.js",
   "./assets/js/guide.js",
   "./assets/js/live.js",
   "./assets/js/food.js",

@@ -9,6 +9,9 @@
   --ink-800: #111c2b;
   --ink-700: #18263a;
   --ink-600: #22344b;
+  /* הפס שמתחת לסרגל: אותו עולם, עם נטייה כחולה ומעט אור */
+  --below: #0d1726;
+  --below-line: #1b2b40;
 
   --line: rgba(255, 255, 255, 0.09);
   --line-strong: rgba(255, 255, 255, 0.16);
@@ -39,6 +42,8 @@ html[data-theme="light"] {
   --ink-800: #ffffff;
   --ink-700: #eef2f8;
   --ink-600: #e2e9f3;
+  --below: #eaf2fd;
+  --below-line: #d2e2f7;
 
   --line: rgba(10, 25, 45, 0.10);
   --line-strong: rgba(10, 25, 45, 0.20);
@@ -71,6 +76,24 @@ html {
    * שחתך את הסרגל של המסלול היומי במכשירים צרים.
    */
   overflow-x: clip;
+}
+
+/*
+ * מה שמתחת לסרגל — כל הלשוניות — יושב על רקע משלו.
+ *
+ * הסיבה: החלק העליון (הכותרת ומבט העל) הוא **הטיול**, ומה שמתחת לסרגל
+ * הוא **הכלים**. הפרדה בצבע אומרת את זה בלי מילה, וגם נותנת לסרגל קצה
+ * ברור שבלעדיו הוא צף באמצע משטח אחיד.
+ *
+ * בבהיר זה כחול בהיר מאוד; בכהה לא היה אפשר לקחת את אותו צבע — משטח
+ * בהיר על ערכה כהה הוא פנס בפנים — ולכן זהו אותו רעיון בכיוון השני:
+ * אותו רקע עם נטייה כחולה, מעט בהיר יותר מהדף.
+ */
+.below {
+  background: var(--below);
+  border-block-start: 1px solid var(--below-line);
+  /* הפס נמשך עד סוף המסך גם כשהתוכן קצר מהחלון */
+  min-block-size: 60vh;
 }
 
 body {
@@ -4991,3 +5014,45 @@ button.rt__next:hover { background: rgba(127, 127, 127, 0.08); }
 .wz__mini.is-on { background: var(--moss); border-color: var(--moss); color: #06251c; }
 
 .wz__add { display: flex; gap: 8px; margin-top: 10px; }
+
+/* ===================================================== מה זה המקום === */
+/* כפתור ‎! קטן ועגול, צמוד לשם המקום בכל מקום שבו הוא מופיע: בתרשים
+   מבט-העל, בחלון התחנה, בלוח הזמנים של היום ובמסך המסלול. */
+
+.ab-btn {
+  display: inline-grid; place-items: center;
+  inline-size: 20px; block-size: 20px;
+  margin-inline-start: 6px;
+  vertical-align: middle;
+  padding: 0;
+  background: transparent;
+  border: 1px solid var(--sky);
+  border-radius: 50%;
+  color: var(--sky);
+  font: inherit; font-size: .72rem; font-weight: 900; line-height: 1;
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.ab-btn:hover { background: var(--sky); color: var(--ink-900); }
+.ab-btn:focus-visible { outline: 2px solid var(--txt); outline-offset: 2px; }
+
+/* ---------- החלון עצמו ---------- */
+
+.ab { max-inline-size: 560px; }
+.ab__body { padding: 0 16px 16px; overflow-y: auto; }
+.ab__where { margin: 0 0 10px; font-size: .82rem; color: var(--txt-mute); }
+.ab__wait { margin: 10px 0; font-size: .86rem; color: var(--txt-mute); }
+
+.ab__short {
+  margin: 0 0 10px;
+  font-size: 1rem; line-height: 1.6; font-weight: 600;
+}
+.ab__tip {
+  margin: 0 0 12px; padding: 9px 11px;
+  background: color-mix(in srgb, var(--gold) 12%, transparent);
+  border-inline-start: 3px solid var(--gold);
+  border-radius: 9px;
+  font-size: .86rem; line-height: 1.55; color: var(--txt-dim);
+}
+.ab__full { margin-bottom: 12px; }
+.ab__full p { margin: 0 0 10px; font-size: .9rem; line-height: 1.7; color: var(--txt-dim); }

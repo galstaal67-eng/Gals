@@ -2150,6 +2150,23 @@
    */
   let popAt = null;              // הסמל שהחלון תלוי בו
 
+  /**
+   * ההקשר של מקום — באיזו עיר ובאיזו מדינה.
+   *
+   * ההסבר צריך אותו: "מנזר ג'ברי" לבדו הוא שם שחוזר בכמה מקומות בעולם,
+   * ו"מנזר ג'ברי, טביליסי, גאורגיה" הוא מקום אחד.
+   */
+  const placeCtx = (dayN) => ({
+    city: TRIP.days?.find((d) => d.n === Number(dayN))?.region || TRIP.meta?.title || "",
+    country: (TRIP.meta?.countries || [])[0] || "",
+  });
+
+  /** כפתור ההסבר, כשהמודול נטען */
+  const aboutBtn = (name, dayN, kind, note) =>
+    typeof TripAbout === "undefined" || !name
+      ? ""
+      : TripAbout.button({ name, kind, note, ...placeCtx(dayN) });
+
   function openPop(seg) {
     const box = $("#ovPop");
     if (!box) return;
@@ -2186,6 +2203,7 @@
           <b id="ovPopName">${esc(d.ovName)}</b>
           <small>${esc(meta)}</small>
         </span>
+        ${aboutBtn(d.ovName, d.ovDay, d.ovKind, d.ovNote)}
       </div>
       ${d.ovNote ? `<p class="pop__txt">${esc(d.ovNote)}</p>` : ""}
       ${rateLine(d.ovName)}
@@ -2625,12 +2643,7 @@
   function dayPeekHTML(day) {
     const mode = TRIP.modes[day.mode] || TRIP.modes.drive;
 
-    const plan = day.plan
-      .map(
-        (p) =>
-          `<li><time>${p.time ? esc(p.time) : "·"}</time> ${esc(p.text)}</li>`
-      )
-      .join("");
+    const plan = planRowsHTML(day);
 
     const hotel = hotelPanel(day, { withLinks: false });
 
@@ -3060,13 +3073,37 @@ ${[marks, line].filter(Boolean).join("\n")}
    * במבט העל. full = גרסת המסלול, עם עריכה; בלעדיו זו תצוגה בלבד עם
    * קישור לעריכה במקום שבו היא באמת חיה.
    */
-  function dayBody(day, { full }) {
-    const plan = (day.plan || [])
-      .map(
-        (p) =>
-          `<li>${p.time ? `<time>${esc(p.time)}</time>` : "<time>·</time>"} ${esc(p.text)}</li>`
-      )
+  /**
+   * שורות לוח הזמנים של יום, עם כפתור ‎! לכל שורה שהיא **מקום**.
+   *
+   * "13:00 ארוחת צהריים" אינה אתר ו"10:45 מנזר ג'ברי" כן. ההבחנה כבר
+   * קיימת באפליקציה: `stopMatch` הוא מה שמצמיד כל נקודה מסומנת על המפה
+   * לשורה בלוח הזמנים, ואותו שיוך נותן כאן את הכפתור.
+   *
+   * אותו קוד משרת את גיליון היום ואת חלונית המפה — שתי תצוגות של אותו
+   * לוח זמנים, ושתיהן צריכות את אותו כפתור.
+   */
+  function planRowsHTML(day) {
+    const marks = new Map();
+    try {
+      const m = stopMatch(day) || [];
+      (day.points || []).forEach((pt, i) => {
+        if (m[i]?.text) marks.set(m[i].text, pt);
+      });
+    } catch { /* יום בלי נקודות — פשוט בלי כפתורים */ }
+
+    return (day.plan || [])
+      .map((p) => {
+        const pt = marks.get(p.text);
+        return `<li><time>${p.time ? esc(p.time) : "·"}</time> ${esc(p.text)}${
+          pt ? aboutBtn(pt.name, day.n, pt.type, p.text) : ""
+        }</li>`;
+      })
       .join("");
+  }
+
+  function dayBody(day, { full }) {
+    const plan = planRowsHTML(day);
 
     const tips = day.tips?.length
       ? `<div class="panel">
@@ -5824,6 +5861,7 @@ ${[marks, line].filter(Boolean).join("\n")}
     state = load();
 
     applyTheme();
+    if (typeof TripAbout !== "undefined") TripAbout.init();
     bindJourney();
     setInterval(tickCountdown, 60_000);
     // חצי דקה: שעת עלייה למטוס היא רגע שרוצים לראות בלי לרענן
@@ -5982,6 +6020,8 @@ ${[marks, line].filter(Boolean).join("\n")}
       label: (t) => TYPE_LABEL[t] || "",
       placeLink: placeMapsLink,
       tips: tipsForPoint,
+      /** המדינה, בשביל ההסבר על המקום: שם תחנה לבדו חוזר בכמה מקומות */
+      country: () => (TRIP.meta?.countries || [])[0] || "",
       /** שורת מזג אוויר קצרה — מי שבחוץ כל היום צריך אותה על המסך */
       wx: (n) => {
         if (typeof LiveView === "undefined" || !LiveView.weatherFor) return null;

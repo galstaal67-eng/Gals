@@ -169,6 +169,13 @@ const ASK = z.object({
   sources: z.array(z.object({ title: z.string(), url: z.string() })),
 });
 
+/* /api/about — מה המקום הזה. ידע כללי, בלי חיפוש. */
+const ABOUT = z.object({
+  short: z.string(),
+  full: z.array(z.string()),
+  tip: z.string().nullable(),
+});
+
 const rows = [
   stats("BASELINE (worked in production)", BASELINE),
   stats("BROKEN   (rejected: grammar too large)", BROKEN),
@@ -178,6 +185,7 @@ const rows = [
   stats("ask (web search)", ASK),
   stats("plan: skeleton", SKELETON),
   stats("plan: day detail", DETAIL),
+  stats("about (place explainer)", ABOUT),
 ];
 
 const pad = (s, n) => String(s).padEnd(n);
