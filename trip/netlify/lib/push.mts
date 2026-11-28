@@ -1,5 +1,13 @@
-import webpush from "web-push";
+import { createRequire } from "node:module";
+import type * as WebPush from "web-push";
 import { newId } from "./shared.mts";
+
+/*
+ * web-push הוא CommonJS, ו-`import webpush from "web-push"` נכשל בבנייה
+ * של Netlify: "does not provide an export named 'default'". createRequire
+ * הוא הדרך שתמיד עובדת לטעינת מודול CJS מתוך ESM.
+ */
+const webpush = createRequire(import.meta.url)("web-push") as typeof WebPush;
 import type { Db } from "./access.mts";
 
 /* =========================================================================
