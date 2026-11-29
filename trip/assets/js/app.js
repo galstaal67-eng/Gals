@@ -5274,6 +5274,310 @@ ${[marks, line].filter(Boolean).join("\n")}
     }
   });
 
+  /* ------------------------------- חירום ------------------------------- */
+
+  /*
+   * גיליון החירום.
+   *
+   * סדר המסך הוא סדר הדחיפות, ולא סדר התכנון:
+   *
+   *   1. לחייג — מספרי המקום שבו אנחנו, ואחריהם מוקד הביטוח.
+   *   2. איפה אני — נקודה מדויקת, מוכנה לשליחה בנגיעה אחת.
+   *   3. שיתוף מתמשך — ההכנה, לא החירום עצמו, ולכן אחרונה.
+   *
+   * המיקום נטען ברקע ואינו מעכב את המספרים: מי שפתח את המסך הזה כדי
+   * לחייג לאמבולנס לא יחכה ל-GPS.
+   */
+
+  let sos = null;
+
+  /** קוד המדינה שבה אנחנו, לפי המיקום אם יש ואחרת לפי הטיול */
+  function sosCountry() {
+    if (sos?.place?.countryCode) return sos.place.countryCode;
+    return TRIP?.meta?.countryCode || "";
+  }
+
+  function openSOS() {
+    sos = {
+      pos: TripSOS.lastKnown(),
+      place: null,
+      locating: true,
+      err: "",
+      adding: false,
+      everyMin: Number(TripSOS.share()?.everyMin) || 30,
+      busy: false,
+    };
+    $("#sosOverlay").hidden = false;
+    paintSOS();
+
+    /* המיקום והמדינה נטענים אחרי הציור הראשון */
+    TripSOS.here()
+      .then(async (pos) => {
+        sos.pos = pos;
+        sos.locating = false;
+        paintSOS();
+        try {
+          const res = await fetch(`/api/geo?lat=${pos.lat}&lng=${pos.lng}`);
+          const data = await res.json();
+          if (data?.countryCode) { sos.place = data; paintSOS(); }
+        } catch { /* המדינה נשארת זו של הטיול */ }
+      })
+      .catch((e) => { sos.locating = false; sos.err = e.message; paintSOS(); });
+  }
+
+  function closeSOS() { sos = null; $("#sosOverlay").hidden = true; }
+
+  function dialHTML() {
+    const cc = sosCountry();
+    const { known, list } = TripSOS.numbersFor(cc);
+    const where = sos?.place?.country || TRIP?.meta?.countries?.[0] || "";
+
+    const rows = list
+      .map(
+        (n) => `<a class="sos__dial" href="tel:${esc(n.number)}">
+                  <b>${esc(n.number)}</b><span>${esc(n.label)}</span></a>`
+      )
+      .join("");
+
+    return `
+      <section class="sos__q">
+        <h3>☎️ מוקדי חירום${where ? ` · ${esc(where)}` : ""}</h3>
+        <div class="sos__dials">${rows}</div>
+        ${known
+          ? `<p class="sos__hint">המספרים של ${esc(where || cc)}.</p>`
+          : `<p class="sos__hint is-warn">איננו יודעים את המספרים של המקום הזה,
+               ולכן מוצג 112 — שעובד ברוב רשתות הסלולר בעולם ומנתב למוקד
+               המקומי. אם ידוע לכם המספר המקומי, העדיפו אותו.</p>`}
+      </section>`;
+  }
+
+  function insuranceHTML() {
+    const list = TripSOS.contacts.all();
+    const body = sos?.pos
+      ? TripSOS.messageText({ pos: sos.pos })
+      : "";
+
+    const rows = list
+      .map(
+        (c) => `<div class="sos__row">
+            <a class="btn btn--sm btn--primary" href="tel:${esc(c.phone)}">📞 ${esc(c.name)}</a>
+            <span class="sos__tel">${esc(c.phone)}</span>
+            ${body ? `<a class="btn btn--sm" href="${esc(TripSOS.smsLink(c.phone, body))}">✉️</a>` : ""}
+            <button type="button" class="wrap__drop" data-sos-drop="${esc(c.id)}"
+                    aria-label="מחיקה">✕</button>
+          </div>`
+      )
+      .join("");
+
+    return `
+      <section class="sos__q">
+        <h3>🛟 מוקד הביטוח שלי</h3>
+        ${rows || `<p class="sos__hint">עוד לא הוזן מוקד.</p>`}
+        ${sos?.adding
+          ? `<div class="sos__add">
+               <input type="text" id="sosName" maxlength="60" placeholder="שם המוקד — למשל מגנוס, הראל, פספורטכארד" />
+               <input type="tel" id="sosTel" maxlength="30" placeholder="טלפון מהפוליסה, עם קידומת בינלאומית" />
+               <div class="sos__add-acts">
+                 <button type="button" class="btn btn--sm" data-sos-cancel>ביטול</button>
+                 <button type="button" class="btn btn--sm btn--primary" data-sos-save>שמירה</button>
+               </div>
+             </div>`
+          : `<button type="button" class="btn btn--sm" data-sos-add>➕ הוספת מוקד</button>`}
+        <p class="sos__hint">
+          המספר מוקלד מהפוליסה שלכם ולא מגיע מאיתנו: מוקד חילוץ או ביטוח
+          משתנה בין פוליסות ובין שנים, ומספר שהיינו מנחשים היה נראה אמין
+          בדיוק עד הרגע שבו תזדקקו לו. נשמר במכשיר הזה בלבד.
+        </p>
+      </section>`;
+  }
+
+  function whereHTML() {
+    if (sos?.locating) {
+      return `<section class="sos__q"><h3>📍 איפה אני</h3>
+        <p class="sos__hint">מאתר…</p></section>`;
+    }
+    if (!sos?.pos) {
+      return `<section class="sos__q"><h3>📍 איפה אני</h3>
+        <p class="sos__hint is-warn">${esc(sos?.err || "אין מיקום")}</p>
+        <button type="button" class="btn btn--sm" data-sos-retry>נסו שוב</button>
+      </section>`;
+    }
+    const p = sos.pos;
+    const body = TripSOS.messageText({ pos: p });
+    return `
+      <section class="sos__q">
+        <h3>📍 איפה אני</h3>
+        <p class="sos__coords">${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}
+          <span>דיוק ±${Math.round(p.accuracy)} מ׳</span></p>
+        <div class="sos__acts">
+          <a class="btn btn--sm btn--primary" target="_blank" rel="noopener"
+             href="https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}">🗺️ במפות</a>
+          <button type="button" class="btn btn--sm" data-sos-share>📤 שליחה</button>
+          <button type="button" class="btn btn--sm" data-sos-copy>העתקה</button>
+        </div>
+      </section>`;
+  }
+
+  function trackHTML() {
+    const s = TripSOS.share();
+
+    if (s?.token) {
+      const link = TripSOS.linkOf(s.token);
+      const when = s.lastAt
+        ? new Date(s.lastAt).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })
+        : "עדיין לא";
+      return `
+        <section class="sos__q is-live">
+          <h3>🛰️ שיתוף מיקום פעיל</h3>
+          <p class="sos__hint">מדווח כל ${s.everyMin} דקות · דיווח אחרון: ${esc(when)}</p>
+          <div class="sos__acts">
+            <button type="button" class="btn btn--sm btn--primary" data-sos-send="${esc(link)}">
+              📤 שליחת הקישור שוב</button>
+            <button type="button" class="btn btn--sm" data-sos-ping>דיווח עכשיו</button>
+            <button type="button" class="btn btn--sm" data-sos-stop>⏹️ הפסקה</button>
+          </div>
+          <p class="sos__hint">
+            <b>מה שעובד:</b> הקישור מראה תמיד את המיקום האחרון שהתקבל ומתי.
+            <b>מה שלא:</b> דפדפן אינו מדווח כשהאפליקציה סגורה. המסך יישאר
+            דלוק כל עוד השיתוף פועל, וכל חזרה לאפליקציה מדווחת מיד.
+          </p>
+        </section>`;
+    }
+
+    return `
+      <section class="sos__q">
+        <h3>🛰️ שיתוף מיקום מתמשך</h3>
+        <p class="sos__hint">
+          לאיש קשר אחד נשלח <b>קישור אחד</b>, והוא מתעדכן מעצמו: בכל רגע
+          הוא מראה איפה הייתם לאחרונה ולפני כמה זמן. זה עדיף על הודעה כל
+          רבע שעה — וזה גם היחיד שאפשר: דפדפן אינו יכול לשלוח הודעה בלי
+          שתיגעו במסך, ואנחנו לא נבנה פיצ'ר חירום שמבטיח מה שלא יקרה.
+        </p>
+        <label class="sos__fld">כל כמה זמן לדווח
+          <select id="sosEvery">
+            ${[5, 10, 15, 30, 60, 120]
+              .map((m) => `<option value="${m}" ${sos?.everyMin === m ? "selected" : ""}>
+                 כל ${m} דקות</option>`)
+              .join("")}
+          </select></label>
+        <button type="button" class="btn btn--sm btn--primary" data-sos-start
+                ${sos?.busy ? "disabled" : ""}>
+          ${sos?.busy ? "פותח…" : "🛰️ התחלת שיתוף"}</button>
+      </section>`;
+  }
+
+  function paintSOS() {
+    const box = $("#sosBody");
+    if (!box || !sos) return;
+    box.innerHTML = dialHTML() + insuranceHTML() + whereHTML() + trackHTML();
+  }
+
+  async function sosStart() {
+    if (sos.busy) return;
+    sos.busy = true;
+    sos.everyMin = Number($("#sosEvery")?.value) || 30;
+    paintSOS();
+    try {
+      const { link } = await TripSOS.startShare({
+        label: (state.people?.[0]?.name || TRIP?.meta?.myParty || "").slice(0, 60),
+        everyMin: sos.everyMin,
+        tripId: TripStore.activeId() || "",
+      });
+      sos.busy = false;
+      paintSOS();
+      sosSend(link);
+    } catch (err) {
+      sos.busy = false;
+      sos.err = err.message;
+      paintSOS();
+      toast(err.message);
+    }
+  }
+
+  /** שיתוף הקישור דרך מה שיש במכשיר, ואחרת העתקה */
+  async function sosSend(link) {
+    const text = TripSOS.messageText({ link, label: TRIP?.meta?.myParty || "" });
+    try {
+      if (navigator.share) { await navigator.share({ text }); return; }
+    } catch { /* המשתמש ביטל */ return; }
+    try {
+      await navigator.clipboard.writeText(text);
+      toast("ההודעה הועתקה — הדביקו אותה לאיש הקשר.");
+    } catch {
+      prompt("העתיקו ושלחו:", text);
+    }
+  }
+
+  $("#sosBtn")?.addEventListener("click", openSOS);
+
+  $("#sosOverlay")?.addEventListener("click", async (e) => {
+    if (e.target === $("#sosOverlay") || e.target.closest("[data-sos-close]")) return closeSOS();
+    if (!sos) return;
+
+    if (e.target.closest("[data-sos-add]")) { sos.adding = true; return paintSOS(); }
+    if (e.target.closest("[data-sos-cancel]")) { sos.adding = false; return paintSOS(); }
+
+    if (e.target.closest("[data-sos-save]")) {
+      const ok = TripSOS.contacts.add($("#sosName")?.value, $("#sosTel")?.value);
+      if (!ok) return toast("צריך שם וטלפון.");
+      sos.adding = false;
+      return paintSOS();
+    }
+
+    const drop = e.target.closest("[data-sos-drop]");
+    if (drop) { TripSOS.contacts.remove(drop.dataset.sosDrop); return paintSOS(); }
+
+    if (e.target.closest("[data-sos-retry]")) {
+      sos.locating = true; sos.err = ""; paintSOS();
+      try { sos.pos = await TripSOS.here(); } catch (err) { sos.err = err.message; }
+      sos.locating = false;
+      return paintSOS();
+    }
+
+    if (e.target.closest("[data-sos-copy]") && sos.pos) {
+      try {
+        await navigator.clipboard.writeText(`${sos.pos.lat}, ${sos.pos.lng}`);
+        toast("הקואורדינטות הועתקו.");
+      } catch { /* אין לוח */ }
+      return;
+    }
+
+    if (e.target.closest("[data-sos-share]") && sos.pos) {
+      const text = TripSOS.messageText({ pos: sos.pos, label: TRIP?.meta?.myParty || "" });
+      try {
+        if (navigator.share) return void (await navigator.share({ text }));
+        await navigator.clipboard.writeText(text);
+        toast("ההודעה הועתקה.");
+      } catch { /* בוטל */ }
+      return;
+    }
+
+    if (e.target.closest("[data-sos-start]")) return sosStart();
+
+    const send = e.target.closest("[data-sos-send]");
+    if (send) return sosSend(send.dataset.sosSend);
+
+    if (e.target.closest("[data-sos-ping]")) {
+      const ok = await TripSOS.ping("דיווח ידני");
+      toast(ok ? "המיקום דווח." : "הדיווח לא עבר — ננסה שוב בפעימה הבאה.");
+      return paintSOS();
+    }
+
+    if (e.target.closest("[data-sos-stop]")) {
+      if (!confirm("להפסיק את שיתוף המיקום? הקישור יפסיק להתעדכן והנקודות יימחקו.")) return;
+      await TripSOS.stopShare();
+      toast("שיתוף המיקום הופסק.");
+      return paintSOS();
+    }
+  });
+
+  /* הכפתור מסמן בעצמו כששיתוף פועל — אחרת אפשר לשכוח אותו דולק */
+  function markSOS() {
+    $("#sosBtn")?.classList.toggle("is-live", Boolean(TripSOS.share()?.token));
+    if (sos) paintSOS();
+  }
+  TripSOS.onChange(markSOS);
+
   /** שורת המצב בלשונית המידע */
   function renderPushRow() {
     const box = $("#pushRow");
@@ -6923,6 +7227,9 @@ ${[marks, line].filter(Boolean).join("\n")}
     if (joined) openJoin(joined);
 
     syncPush();          // ההעדפה פתוחה כברירת מחדל; כאן היא מתממשת
+    /* שיתוף מיקום שורד רענון של הדף: סגירה בטעות לא מכבה אותו בשקט */
+    TripSOS.resume();
+    markSOS();
     if (typeof TripAbout !== "undefined") TripAbout.init();
     if (typeof TripChat !== "undefined") {
       TripChat.init({

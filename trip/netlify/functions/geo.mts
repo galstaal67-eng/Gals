@@ -27,8 +27,17 @@ interface Place {
 export default async (req: Request) => {
   if (req.method !== "GET") return fail("שיטה לא נתמכת", 405);
 
-  const q = (new URL(req.url).searchParams.get("q") || "").trim().slice(0, 80);
-  if (q.length < 2) return fail("צריך שם יעד", 422);
+  const url = new URL(req.url);
+
+  /* חיפוש הפוך: מקואורדינטות למדינה.
+     זה מה שמסך החירום צריך — מספר חירום הוא של המקום שבו אנחנו
+     עומדים, ולא של היעד שתוכנן לפני חודשיים. */
+  const lat = Number(url.searchParams.get("lat"));
+  const lng = Number(url.searchParams.get("lng"));
+  if (Number.isFinite(lat) && Number.isFinite(lng)) return reverse(lat, lng);
+
+  const q = (url.searchParams.get("q") || "").trim().slice(0, 80);
+  if (q.length < 2) return fail("צריך שם יעד או קואורדינטות", 422);
 
   const key = `geo:${q.toLowerCase()}`;
   const hit = await readCache(key);
@@ -66,6 +75,52 @@ export default async (req: Request) => {
     return fail("חיפוש היעד נכשל. אפשר להמשיך בלי מיקום ולהוסיף אותו אחר כך.", 502);
   }
 };
+
+/**
+ * קואורדינטות -> מדינה.
+ *
+ * דרך BigDataCloud, שמחזיר מדינה בלי מפתח ובלי הגבלת קצב מעשית. אין
+ * כאן מטמון לפי נקודה — מי שזז 50 מטר אינו שאילתה חדשה ששווה לשמור,
+ * והתשובה נשמרת בלקוח ממילא לאורך הפתיחה של המסך.
+ *
+ * כישלון אינו שגיאה חמורה: מסך החירום נופל אחורה למדינת הטיול, ומציג
+ * 112 אם גם היא אינה ידועה.
+ */
+async function reverse(lat: number, lng: number): Promise<Response> {
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return fail("קואורדינטות לא תקינות", 422);
+
+  /* עיגול לשלוש ספרות (~100 מ׳) — מספיק למדינה, ולא שולח החוצה את
+     המיקום המדויק של המשתמש */
+  const la = Math.round(lat * 1000) / 1000;
+  const ln = Math.round(lng * 1000) / 1000;
+  const key = `rev:${la},${ln}`;
+  const hit = await readCache(key);
+  if (hit) return json(hit.doc);
+
+  try {
+    const res = await fetch(
+      "https://api.bigdatacloud.net/data/reverse-geocode-client" +
+        `?latitude=${la}&longitude=${ln}&localityLanguage=he`,
+      { headers: { accept: "application/json" } }
+    );
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const d = (await res.json()) as Record<string, unknown>;
+    const out = {
+      found: true,
+      countryCode: String(d.countryCode ?? "").toUpperCase(),
+      country: String(d.countryName ?? ""),
+      locality: String(d.locality || d.city || d.principalSubdivision || ""),
+      lat: la,
+      lng: ln,
+    };
+    if (!out.countryCode) return json({ found: false });
+    await writeCache(key, out);
+    return json(out);
+  } catch (err) {
+    console.error("geo: חיפוש הפוך נכשל", err);
+    return json({ found: false });
+  }
+}
 
 export const config: Config = {
   path: "/api/geo",

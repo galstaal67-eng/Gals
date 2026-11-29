@@ -798,6 +798,26 @@
   <span class="fab__text">חבר</span>
 </button>
 
+<!-- חירום. אדום, תמיד גלוי, ובצד הנגדי לעוזר כדי שלא ילחצו עליו
+     בטעות במקום על ✨. נראה גם לפני שנוצר טיול: אם צריך אמבולנס, זה
+     לא הרגע שבו האפליקציה שואלת לאן נוסעים. -->
+<button class="fab fab--sos" id="sosBtn" title="מוקדי חירום ומיקום"
+        aria-label="חירום" aria-haspopup="dialog">
+  <span class="fab__icon" aria-hidden="true">🆘</span>
+  <span class="fab__text">חירום</span>
+</button>
+
+<div class="overlay sos" id="sosOverlay" hidden>
+  <div class="overlay__sheet sos__sheet" role="dialog" aria-modal="true"
+       aria-labelledby="sosTitle">
+    <div class="ov-head">
+      <h2 id="sosTitle">🆘 חירום</h2>
+      <button class="icon-btn" data-sos-close aria-label="סגירה">✕</button>
+    </div>
+    <div class="sos__body" id="sosBody"></div>
+  </div>
+</div>
+
 <button class="fab" id="aiBtn" title="שינוי חופשי בעזרת AI" aria-label="עוזר הטיול">
   <span class="fab__icon" aria-hidden="true">✨</span>
   <span class="fab__text">עוזר</span>
@@ -841,6 +861,7 @@
 <script src="assets/vendor/leaflet/leaflet.js"></script>
 <script src="assets/js/me.js"></script>
 <script src="assets/js/lessons.js"></script>
+<script src="assets/js/sos.js"></script>
 <script src="assets/js/api.js"></script>
 <script src="assets/js/trips.js"></script>
 <script src="assets/js/wizard.js"></script>
