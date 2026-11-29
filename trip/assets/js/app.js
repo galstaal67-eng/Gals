@@ -4086,6 +4086,12 @@ ${[marks, line].filter(Boolean).join("\n")}
 
   function renderCostPlan() {
     $("#costNote").textContent = TRIP.costPlan.note;
+    const btn = $("#costBuild");
+    if (btn) {
+      btn.hidden = !mayEdit();
+      btn.disabled = costsBusy;
+      btn.textContent = costsBusy ? "בונה אומדן…" : "✨ בניית אומדן מחדש";
+    }
     $("#costIncludeExtras").checked = state.costIncludeExtras;
 
     const c = computeCost();
@@ -5104,6 +5110,99 @@ ${[marks, line].filter(Boolean).join("\n")}
   }
 
   /* ==================================================================== */
+  /*  אומדן העלויות                                                       */
+  /* ==================================================================== */
+
+  /**
+   * בניית אומדן העלויות לטיול, לחבורה אחת.
+   *
+   * ── למה זה לא היה קיים ──
+   * הטיול נוצר עם שלד עלויות שכל הסכומים בו אפס, ואיש לא מילא אותו.
+   * העוזר אמר "אין לי דרך לבנות תכנון עלויות" וזה היה מדויק: לסכמה
+   * שלו אין שדה כזה, ולהוסיף אותה אליה היה מקפיץ את הדקדוק מ-1.03x
+   * ל-1.35x מהבסיס שעובד — טווח שכבר הפיל כאן פעם אחת את העוזר כולו
+   * ב-400. ‎/api/costs הוא נתיב נפרד וזול (0.25x) שעושה בדיוק את זה.
+   *
+   * ── ולמה "לחבורה" ──
+   * כל זוג משלם מהארנק שלו, והקיזוז ממילא עובד לפי חבורה. אומדן
+   * שמחבר את כולם יחד אינו עונה על "כמה זה יעלה לנו".
+   */
+  let costsBusy = false;
+
+  /** כמה אנשים בחבורה אחת — הגודל של הקבוצה הראשונה, או זוג */
+  function partySize() {
+    const by = new Map();
+    (state.people || []).forEach((p) => by.set(p.group, (by.get(p.group) || 0) + 1));
+    const sizes = [...by.values()];
+    return sizes.length ? Math.max(1, Math.min(12, sizes[0])) : 2;
+  }
+
+  /** התדריך שנשלח: נתונים בלבד, והפרומפט נבנה בשרת */
+  function costsBrief() {
+    const f = TRIP.flights || {};
+    return {
+      title: TRIP.meta?.title || "",
+      countries: (TRIP.meta?.countries || []).join(", "),
+      from: (TRIP.days?.[0]?.date || "").slice(0, 10),
+      to: (TRIP.days?.[TRIP.days.length - 1]?.date || "").slice(0, 10),
+      party: partySize(),
+      currency: TRIP.costPlan?.groups?.[0]?.items?.[0]?.currency || "€",
+      lodging: TRIP.days?.find((d) => d.hotel?.name)?.hotel?.name || "",
+      kind: TRIP.meta?.subtitle || "",
+      driveKm: TRIP.meta?.totalDrivingKm || 0,
+      flights: f.out?.flightNo
+        ? `${f.out.from} → ${f.out.to} ${f.out.flightNo}`
+        : "",
+      days: (TRIP.days || []).map((d) => ({
+        n: d.n,
+        title: d.title || d.summary || "",
+        hotel: d.hotel?.name || "",
+        stops: (d.points || []).length,
+      })),
+    };
+  }
+
+  /**
+   * מבקש אומדן חדש ושופך אותו לתכנון.
+   *
+   * ‎quiet — בקשה שנולדה מעצמה (אחרי יצירת טיול או אחרי שינוי מסלול)
+   * ואינה מודיעה על עצמה אלא אם הצליחה. בקשה שהמשתמש לחץ עליה כן
+   * אומרת מה קרה, גם כשנכשלה.
+   */
+  async function refreshCosts({ quiet = false } = {}) {
+    if (!TRIP || costsBusy) return false;
+    if (!mayEdit()) { if (!quiet) denyEdit(); return false; }
+    costsBusy = true;
+    renderCostPlan();
+
+    try {
+      const res = await fetch("/api/costs", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          brief: costsBrief(),
+          code: localStorage.getItem("ai:code") || "",
+        }),
+      });
+      const data = await TripAPI.readJson(res);
+      if (!res.ok || !data || data.error) {
+        throw new Error(data?.error || `האומדן נכשל (${res.status})`);
+      }
+      TripStore.applyCosts(TRIP.id, data, partySize());
+      TRIP = TripStore.active();
+      renderCostPlan();
+      toast("אומדן העלויות עודכן.");
+      return true;
+    } catch (err) {
+      if (!quiet) toast(err.message || "בניית האומדן נכשלה.");
+      return false;
+    } finally {
+      costsBusy = false;
+      renderCostPlan();
+    }
+  }
+
+  /* ==================================================================== */
   /*  מי בטיול                                                            */
   /* ==================================================================== */
 
@@ -5725,6 +5824,8 @@ ${[marks, line].filter(Boolean).join("\n")}
     if (box) previewTripEdit(box.dataset.editorTrip);
   });
 
+  $("#costBuild")?.addEventListener("click", () => refreshCosts());
+
   $("#tripsList").addEventListener("click", (e) => {
     const who = e.target.closest("[data-people]");
     if (who) { openPeople(who.dataset.people); return; }
@@ -5903,6 +6004,10 @@ ${[marks, line].filter(Boolean).join("\n")}
         state.people = (doc.travellers || []).map((t) => ({ name: t.name, group: t.couple }));
         save();
         renderTrip();
+        /* הטיול נולד עם שלד עלויות ריק; האומדן הראשון נבנה כאן,
+           ברקע, ואינו מעכב את הכניסה לטיול */
+        refreshCosts({ quiet: true });
+
         /* הוזמנו חבורות באשף: יוצרים אותן ועוצרים במסך המשתתפים, כי
            הצעד הבא הוא לשלוח להן את הקישור */
         if (info?.guests?.length) {
@@ -6547,6 +6652,10 @@ ${[marks, line].filter(Boolean).join("\n")}
     // עוזר ה-AI מקבל גישה לטיול הפעיל ולשמירה, ולא למשתנים הפנימיים
     TripAI.init({
       getTrip: () => TRIP,
+
+      /* שינוי במסלול משנה גם את המחיר. האומדן מתרענן ברקע אחרי שהשינוי
+         הוחל, ושקט אם נכשל — לא כל שינוי במסלול שווה הודעת שגיאה. */
+      recost: () => refreshCosts({ quiet: true }),
 
       /** הרשימות שמהן העוזר חייב לבחור כשהוא רושם הוצאה */
       getContext: () => ({

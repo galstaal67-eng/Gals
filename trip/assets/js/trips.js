@@ -654,6 +654,37 @@ const TripStore = (() => {
       return d;
     },
 
+    /**
+     * שופך אומדן שחזר מ-/api/costs אל תכנון העלויות.
+     *
+     * כל שורה נכנסת לפריט הראשון של הקבוצה שלה — זה המבנה שהמסך
+     * מרנדר ממנו, ושהמשתמש עורך בו ידנית. קטגוריה שלא חזרה נשארת
+     * כפי שהיא: אומדן חסר אינו סיבה למחוק מה שכבר נכתב.
+     */
+    applyCosts(id, data, party) {
+      const doc = id ? state.docs[id] : this.active();
+      if (!doc?.costPlan) return null;
+
+      (data?.lines || []).forEach((line) => {
+        const g = (doc.costPlan.groups || []).find((x) => x.key === line.key);
+        const item = g?.items?.[0];
+        if (!item) return;
+        item.low = Number(line.low) || 0;
+        item.high = Number(line.high) || 0;
+        if (line.note) item.detail = String(line.note);
+      });
+
+      const n = Number(party) || 2;
+      const who = n === 1 ? "ליחיד" : n === 2 ? "לזוג" : `ל-${n} אנשים`;
+      doc.costPlan.note =
+        (data?.note ? String(data.note) + " " : "") +
+        `האומדן הוא ${who} — חבורה אחת, לכל הטיול. ` +
+        "כל שורה ניתנת לעריכה: החליפו אומדן במחיר האמיתי ברגע שהזמנתם.";
+      doc.costPlan.builtAt = new Date().toISOString();
+
+      return this.save(doc);
+    },
+
     /** שופך תוכן שנוצר ב-/api/plan אל טיול קיים, ושומר */
     applyPlan(id, skeleton, details, force) {
       const doc = id ? state.docs[id] : this.active();

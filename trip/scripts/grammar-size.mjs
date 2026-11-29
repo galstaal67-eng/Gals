@@ -169,6 +169,43 @@ const ASK = z.object({
   sources: z.array(z.object({ title: z.string(), url: z.string() })),
 });
 
+/* שורת עלות אחת — אותה צורה בתכנון ובעוזר */
+const CostLine = z.object({
+  key: z.enum(["flights", "hotel", "transport", "activities", "food"]),
+  low: z.number(),
+  high: z.number(),
+  note: z.string().nullable(),
+});
+
+/* השלד, עם אומדן עלויות */
+const SKELETON_COST = z.object({
+  title: z.string(),
+  countries: z.array(z.string()),
+  note: z.string(),
+  days: z.array(z.object({
+    n: z.number().int(), title: z.string(), summary: z.string(),
+    region: z.string(), mode: z.enum(["flight","drive","train","hike","city"]),
+  })),
+  costs: z.array(CostLine),
+});
+
+/* נתיב המסמכים של העוזר, עם עריכת עלויות */
+const DOC_COST = z.object({
+  kind: z.enum(["edit", "answer", "unclear", "docs"]),
+  summary: z.string(),
+  warning: z.string().nullable(),
+  dayChanges: z.array(DayChange).nullable(),
+  expenses: z.array(Expense).nullable(),
+  questions: z.array(Question).nullable(),
+  costs: z.array(CostLine).nullable(),
+});
+
+/* /api/costs — אומדן עלויות לחבורה אחת. נתיב נפרד בכוונה: ראו costs.mts */
+const COSTS = z.object({
+  note: z.string(),
+  lines: z.array(CostLine),
+});
+
 /* /api/about — מה המקום הזה. ידע כללי, בלי חיפוש. */
 const ABOUT = z.object({
   short: z.string(),
@@ -186,6 +223,9 @@ const rows = [
   stats("plan: skeleton", SKELETON),
   stats("plan: day detail", DETAIL),
   stats("about (place explainer)", ABOUT),
+  stats("plan: skeleton + costs (לא נבחר)", SKELETON_COST),
+  stats("DOC path + costs (נדחה: גדול מדי)", DOC_COST),
+  stats("costs (נתיב נפרד — מה שנבחר)", COSTS),
 ];
 
 const pad = (s, n) => String(s).padEnd(n);

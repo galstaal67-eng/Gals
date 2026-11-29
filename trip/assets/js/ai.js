@@ -836,6 +836,10 @@ const TripAI = (() => {
 
         const trip = host.getTrip();
         undoDoc = touchesTrip ? clone(trip) : null;
+        /* שינוי במסלול משנה גם את המחיר: יום שנוסף, לינה שהוחלפה או
+           נסיעה שהתארכה אינם אותו תקציב. האומדן מתרענן ברקע, ואינו
+           מעכב את החלת השינוי עצמו. */
+        if (touchesTrip && host.recost) setTimeout(() => host.recost(), 400);
 
         savedDocs = await host.onDocs(plan);
         if (touchesTrip) host.onApply(applyChangeSet(clone(trip), p), { undo: false });
