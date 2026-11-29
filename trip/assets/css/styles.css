@@ -3725,6 +3725,19 @@ body.is-route:not(:has(.overlay:not(#routeOverlay):not([hidden]))) .guide {
 .pass__scan { display: block; width: 100%; height: auto; }
 .pass__wait { margin: 0; color: #55606d; font-size: .82rem; text-align: center; }
 
+/* בחירה ידנית של המסמך, כשהסיווג שלו לא זיהה אותו ככרטיס */
+.pass__picks { display: grid; gap: .4rem; margin-top: .7rem; width: 100%; }
+.pass__pick {
+  display: flex; flex-direction: column; gap: .12rem; width: 100%;
+  padding: .5rem .7rem; text-align: start; cursor: pointer;
+  border: 1px solid var(--line); border-radius: .7rem;
+  background: var(--card); color: inherit; font: inherit;
+}
+.pass__pick:hover, .pass__pick:focus-visible { border-color: var(--brand); }
+.pass__pick b { font-size: .85rem; }
+.pass__pick span { font-size: .72rem; color: #55606d; }
+
+
 .pass__actions {
   display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;
   padding: 0 13px 11px;

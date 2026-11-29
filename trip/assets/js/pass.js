@@ -37,6 +37,7 @@ const BoardingPass = (() => {
   let full = null;        // הכרטיס המצויר במלואו (img או canvas)
   let codeBox = null;     // מיקום הברקוד בתוכו, אם אותר
   let focused = false;    // האם מוצג רק הברקוד
+  let pool = [];          // כל מסמכי הטיול, לבחירה ידנית במצב הריק
 
   /* ------------------------------------------------------------------ */
   /*  איסוף הכרטיסים                                                     */
@@ -112,13 +113,37 @@ const BoardingPass = (() => {
 
     const fallback = keys.includes(prefer) ? prefer : keys[0];
     const byLeg = { out: [], back: [] };
+    const taken = new Set();
 
     docs
       .filter((d) => FLIGHT_KINDS.has(d.kind))
       .forEach((d) => {
         const k = legOfDoc(d, trip, f);
         byLeg[keys.includes(k) ? k : fallback].push(d);
+        taken.add(d.id);
       });
+
+    /* רגל שלא קיבלה שום מסמך מסווג לוקחת את מה שצורף ליום הטיסה שלה,
+       יהיה הסוג אשר יהיה.
+
+       הסיווג מגיע מהמודל שקרא את הקובץ, והוא לא תמיד מזהה כרטיס עלייה
+       — במיוחד בצילום מסך או בקובץ בשפה זרה. אבל מסמך שהמשתמש צירף
+       ליום הטיסה הוא כמעט תמיד הכרטיס, וסיווג חסר הוא סיבה גרועה
+       להגיד לו "אין כאן כרטיס" על כרטיס שהוא רואה בעיניו. */
+    keys.forEach((key) => {
+      if (byLeg[key].length) return;
+      const date = f[key]?.date;
+      if (!date) return;
+      const days = new Set(
+        (trip.days || []).filter((d) => d.date === date).map((d) => Number(d.n))
+      );
+      if (!days.size) return;
+      docs.forEach((d) => {
+        if (taken.has(d.id) || !days.has(Number(d.dayN))) return;
+        byLeg[key].push(d);
+        taken.add(d.id);
+      });
+    });
 
     // כרטיס העלייה הוא מה שמראים בשער, ולכן הוא ראשון
     const rank = (d) => (d.kind === "boarding" ? 0 : 1);
@@ -219,6 +244,37 @@ const BoardingPass = (() => {
   /*  הכרטיס                                                             */
   /* ------------------------------------------------------------------ */
 
+  /** כותרת קצרה שמספיקה כדי להבדיל בין שני כרטיסים */
+  function shortTitle(doc) {
+    const t = String(doc.title || doc.name || "").replace(/\.[a-z0-9]{2,4}$/i, "").trim();
+    return t.length > 20 ? t.slice(0, 19) + "…" : t;
+  }
+
+  /**
+   * המצב שבו לרגל הזו אין מסמך.
+   *
+   * אם יש בטיול מסמכים אחרים הם מוצגים כאן בשמם — מבוי סתום שכתוב בו
+   * "אין כאן כרטיס" כשהמשתמש יודע שהעלה אחד הוא התקלה עצמה, לא הודעה
+   * עליה. הקשה על מסמך מציגה אותו כאן, בלי לצאת מהחלון.
+   */
+  function emptyHTML() {
+    if (!pool.length) {
+      return `<p class="pass__wait">אין כאן עדיין כרטיס עלייה.<br />
+                העלו אותו בלשונית הטיסות — הברקוד שבו הוא מה שנסרק בשער.</p>`;
+    }
+    const rows = pool
+      .map(
+        (d) => `<button type="button" class="pass__pick" data-pass-doc="${esc(d.id)}">
+                  <b>${esc(d.title || d.name)}</b>
+                  <span>${esc(TripDocs.label(d.kind))}</span>
+                </button>`
+      )
+      .join("");
+    return `<p class="pass__wait">אין כאן מסמך שסווג ככרטיס לרגל הזו.<br />
+              אלה המסמכים שבטיול — הקישו על הנכון והוא ייפתח כאן:</p>
+            <div class="pass__picks">${rows}</div>`;
+  }
+
   function cardHTML(item) {
     const { leg, f, doc, who, key } = item;
     const seat = seatOf(leg, who);
@@ -261,10 +317,7 @@ const BoardingPass = (() => {
         <div class="pass__perf" aria-hidden="true"></div>
 
         <div class="pass__code" id="passCode">
-          ${doc
-            ? ""
-            : `<p class="pass__wait">אין כאן עדיין כרטיס עלייה.<br />
-                 העלו אותו בלשונית הטיסות — הברקוד שבו הוא מה שנסרק בשער.</p>`}
+          ${doc ? "" : emptyHTML()}
         </div>
 
         ${doc
@@ -286,8 +339,10 @@ const BoardingPass = (() => {
     if (cards.length < 2) return "";
     const dots = cards
       .map((c, i) => {
-        const kind = c.doc && c.doc.kind !== "boarding" ? " · " + TripDocs.label(c.doc.kind) : "";
-        const label = `${LEG[c.key] || ""}${c.who ? " · " + c.who : ""}${kind}`;
+        /* שני בני הזוג הם שתי לשוניות, ולכן הן חייבות להיות שונות זו
+           מזו: שם הנוסע אם ידוע, ואם לא — הכותרת של הקובץ עצמו. */
+        const who = c.who || (c.doc ? shortTitle(c.doc) : "");
+        const label = `${LEG[c.key] || ""}${who ? " · " + who : ""}`;
         return `<button class="pass__tab ${i === at ? "is-on" : ""}" data-pass-go="${i}">${esc(label)}</button>`;
       })
       .join("");
@@ -489,6 +544,7 @@ const BoardingPass = (() => {
   async function open(opts = {}) {
     const trip = host.getTrip();
     const docs = TripDocs.available() ? await TripDocs.list(trip.id) : [];
+    pool = docs;
     cards = build(trip, docs, opts.leg);
 
     at = 0;
@@ -520,6 +576,16 @@ const BoardingPass = (() => {
       if (e.target.closest("[data-pass-docs]")) {
         close();
         document.getElementById("tab-docs")?.click();
+        return;
+      }
+      const pick = e.target.closest("[data-pass-doc]");
+      if (pick) {
+        const d = pool.find((x) => x.id === pick.dataset.passDoc);
+        if (d) {
+          const item = cards[at];
+          cards.splice(at, 1, { ...item, doc: d, who: d.who || "" });
+          await draw();
+        }
         return;
       }
       if (e.target.closest("[data-pass-upload]")) {
