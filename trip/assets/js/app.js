@@ -3565,6 +3565,238 @@ ${[marks, line].filter(Boolean).join("\n")}
          הם אינם עוברים לשרת ואינם מסתנכרנים בין מכשירים.</p>`;
   }
 
+  /* ------------------------ המסמכים הקבועים שלי ------------------------ */
+
+  /*
+   * דרכון, רישיון בינלאומי, ביטוח, כרטיס אשראי.
+   *
+   * ── למה הם לא בתוך הטיול ──
+   * דרכון אינו שייך לטיול אלא לאדם, והוא אותו דרכון גם בטיול הבא.
+   * שמירה בתוך כל טיול הייתה מייצרת חמישה עותקים של אותו צילום
+   * במכשיר, וארבעה מהם היו מתיישנים בשקט. לכן הם יושבים תחת מזהה
+   * שמור אחד ומופיעים בראש לשונית המסמכים של **כל** טיול.
+   *
+   * ── מה שמירה במכשיר באמת אומרת ──
+   * הקבצים אינם עוזבים את המכשיר — לא לשרת, לא לעוזר, לא לשותפים
+   * לטיול. זה גם אומר שמי שמחזיק את הטלפון הפתוח יכול לפתוח אותם.
+   * התצוגה המטושטשת היא הגנה מפני מבט מהצד, ולא הצפנה; המסך אומר
+   * את זה במילים האלה בדיוק, כי צילום של כרטיס אשראי בטלפון הוא
+   * סיכון אמיתי שמותר למשתמש לקחת במודע ואסור לנו לטשטש.
+   */
+
+  let mine = [];              // המסמכים הקבועים
+  let mineAdd = null;         // { kind, title, expires } בזמן הוספה
+  const mineUrls = new Map();
+  const mineShown = new Set();   // מה שנחשף בהקשה, עד לציור הבא
+
+  const MINE_ICON = {
+    passport: "🛂", visa: "📄", idcard: "🪪", driving: "🚗",
+    card: "💳", insurance: "🛟", health: "💉", other: "📎",
+  };
+
+  /**
+   * האזהרה על תוקף, ביחס לטיול הזה.
+   *
+   * לא "פג תוקף" אלא "פג לפני הטיול" — דרכון שתקף עד מרץ הוא בעיה
+   * לטיול באפריל וחסר משמעות לטיול בינואר. דרכונים נבדקים מול סף של
+   * חצי שנה, כי זה מה שמדינות רבות דורשות בכניסה.
+   */
+  function mineWarn(d) {
+    const left = TripDocs.daysLeft(d);
+    if (left === null) return null;
+
+    const end = (TRIP?.days || []).slice(-1)[0]?.date || todayISO();
+    const atEnd = TripDocs.daysLeft(d, end);
+    const needMonths = d.kind === "passport" || d.kind === "visa" ? 6 : 0;
+
+    if (left < 0) return { level: "bad", text: "פג תוקף" };
+    if (atEnd !== null && atEnd < 0) {
+      return { level: "bad", text: "יפוג לפני סוף הטיול" };
+    }
+    if (needMonths && atEnd !== null && atEnd < needMonths * 30) {
+      return { level: "warn",
+        text: `בסוף הטיול יישארו ${atEnd} ימים — מדינות רבות דורשות חצי שנה` };
+    }
+    if (left < 60) return { level: "warn", text: `עוד ${left} ימים` };
+    return null;
+  }
+
+  function mineCard(d) {
+    const url = mineUrls.get(d.id);
+    const pic = (d.type || "").startsWith("image/");
+    const open = mineShown.has(d.id);
+    const w = mineWarn(d);
+    const left = TripDocs.daysLeft(d);
+
+    return `<article class="mine__card${w ? ` is-${w.level}` : ""}">
+      <button type="button" class="mine__thumb${open ? " is-open" : ""}"
+              data-mine-peek="${esc(d.id)}"
+              aria-label="${open ? "הסתרה" : "חשיפה"} של ${esc(d.title)}">
+        ${pic && url
+          ? `<img src="${url}" alt="" loading="lazy" />`
+          : `<span aria-hidden="true">${MINE_ICON[d.kind] || "📎"}</span>`}
+        ${open ? "" : '<span class="mine__veil" aria-hidden="true">👁️</span>'}
+      </button>
+      <div class="mine__body">
+        <b>${esc(d.title)}</b>
+        <small>${esc(TripDocs.label(d.kind))}${
+          d.expires ? ` · תוקף ${esc(fullDate(d.expires))}` : ""
+        }</small>
+        ${w ? `<small class="mine__warn">⚠️ ${esc(w.text)}</small>`
+            : left !== null ? `<small class="muted">בתוקף עוד ${left} ימים</small>` : ""}
+      </div>
+      <div class="mine__acts">
+        ${mineShown.has(d.id)
+          ? `<button type="button" class="btn btn--sm btn--primary"
+               data-doc-open="${esc(d.id)}">פתיחה</button>`
+          : ""}
+        <label class="mine__exp">תוקף
+          <input type="date" data-mine-exp="${esc(d.id)}" value="${esc(d.expires || "")}" />
+        </label>
+        <button type="button" class="icon-btn" data-mine-del="${esc(d.id)}"
+                aria-label="מחיקת המסמך">🗑️</button>
+      </div>
+    </article>`;
+  }
+
+  function mineAddHTML() {
+    if (!mineAdd) {
+      return `<button type="button" class="btn btn--sm btn--primary" data-mine-add>
+                ➕ הוספת מסמך קבוע</button>`;
+    }
+    return `
+      <div class="mine__add">
+        <label class="sos__fld">סוג המסמך
+          <select id="mineKind">
+            ${Object.entries(TripDocs.MINE_KINDS)
+              .map(([k, name]) => `<option value="${k}" ${mineAdd.kind === k ? "selected" : ""}>
+                 ${esc(name)}</option>`)
+              .join("")}
+          </select></label>
+        <label class="sos__fld">שם <span class="muted sm">(לא חובה)</span>
+          <input type="text" id="mineTitle" maxlength="60"
+                 placeholder="למשל: הדרכון של נועה" value="${esc(mineAdd.title)}" /></label>
+        <label class="sos__fld">בתוקף עד <span class="muted sm">(לא חובה, ומומלץ)</span>
+          <input type="date" id="mineExp" value="${esc(mineAdd.expires)}" /></label>
+        ${mineAdd.kind === "card"
+          ? `<p class="sos__hint is-warn">צילום של כרטיס אשראי בטלפון הוא נוח —
+               ומסוכן אם הטלפון אובד פתוח. שקלו לצלם רק את הצד שבלי ה-CVV,
+               או לשמור כאן רק את מספר הטלפון לחסימה.</p>`
+          : ""}
+        <div class="sos__add-acts">
+          <button type="button" class="btn btn--sm" data-mine-cancel>ביטול</button>
+          <button type="button" class="btn btn--sm btn--primary" data-mine-pick>
+            📎 בחירת הקובץ</button>
+        </div>
+      </div>`;
+  }
+
+  async function renderMine() {
+    const box = $("#mineDocs");
+    if (!box || !TripDocs.available()) return;
+
+    mine = await TripDocs.listMine();
+    mineUrls.forEach((u) => URL.revokeObjectURL(u));
+    mineUrls.clear();
+    mine.forEach((d) => mineUrls.set(d.id, URL.createObjectURL(d.blob)));
+
+    const warns = mine.map(mineWarn).filter(Boolean);
+    const bad = warns.filter((w) => w.level === "bad").length;
+
+    box.innerHTML = `
+      <h3>🪪 המסמכים הקבועים שלי</h3>
+      <p class="muted sm">
+        דרכון, רישיון בינלאומי, ביטוח — של האדם ולא של הטיול, ולכן הם
+        כאן בכל טיול ואין צורך להעלות אותם מחדש.
+      </p>
+      ${warns.length
+        ? `<p class="mine__banner${bad ? " is-bad" : ""}">⚠️
+             ${bad ? "מסמך שלא יהיה בתוקף בטיול הזה." : "מסמך מתקרב לסוף התוקף."}
+             הפירוט ליד המסמך.</p>`
+        : ""}
+      ${mine.length ? `<div class="mine__list">${mine.map(mineCard).join("")}</div>` : ""}
+      ${mineAddHTML()}
+      <p class="muted sm">
+        נשמרים <b>במכשיר הזה בלבד</b>: לא עוברים לשרת, לא לעוזר ולא
+        לשותפים לטיול, ונפתחים גם בלי רשת. התצוגה מטושטשת עד להקשה —
+        זו הגנה מפני מבט מהצד, לא הצפנה: מי שמחזיק את הטלפון פתוח יכול
+        לפתוח אותם.
+      </p>`;
+  }
+
+  async function mineSave(file) {
+    if (!file || !mineAdd) return;
+    try {
+      await TripDocs.add(TripDocs.ME, {
+        file,
+        kind: mineAdd.kind,
+        title: mineAdd.title.trim() || TripDocs.MINE_KINDS[mineAdd.kind],
+        expires: mineAdd.expires,
+      });
+      mineAdd = null;
+      await renderMine();
+      toast("המסמך נשמר, והוא יופיע בכל טיול.");
+    } catch (err) {
+      toast(err.message || "השמירה נכשלה.");
+    }
+  }
+
+  $("#mineFile")?.addEventListener("change", async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";          // אותו קובץ שוב יפעיל change
+    await mineSave(f);
+  });
+
+  $("#mineDocs")?.addEventListener("click", async (e) => {
+    const peek = e.target.closest("[data-mine-peek]");
+    if (peek) {
+      const id = peek.dataset.minePeek;
+      mineShown.has(id) ? mineShown.delete(id) : mineShown.add(id);
+      return renderMine();
+    }
+
+    if (e.target.closest("[data-mine-add]")) {
+      mineAdd = { kind: "passport", title: "", expires: "" };
+      return renderMine();
+    }
+    if (e.target.closest("[data-mine-cancel]")) { mineAdd = null; return renderMine(); }
+
+    if (e.target.closest("[data-mine-pick]")) {
+      mineAdd = {
+        kind: $("#mineKind")?.value || "other",
+        title: $("#mineTitle")?.value || "",
+        expires: $("#mineExp")?.value || "",
+      };
+      return $("#mineFile")?.click();
+    }
+
+    const del = e.target.closest("[data-mine-del]");
+    if (del) {
+      const d = mine.find((x) => x.id === del.dataset.mineDel);
+      if (!confirm(`למחוק את "${d?.title || "המסמך"}"? הוא יימחק מהמכשיר הזה.`)) return;
+      await TripDocs.remove(del.dataset.mineDel);
+      mineShown.delete(del.dataset.mineDel);
+      return renderMine();
+    }
+  });
+
+  /* שינוי הסוג בזמן הוספה מחליף גם את ההערה על כרטיס אשראי */
+  $("#mineDocs")?.addEventListener("change", async (e) => {
+    if (e.target.id === "mineKind" && mineAdd) {
+      mineAdd = {
+        kind: e.target.value,
+        title: $("#mineTitle")?.value || "",
+        expires: $("#mineExp")?.value || "",
+      };
+      return renderMine();
+    }
+    const exp = e.target.closest("[data-mine-exp]");
+    if (exp) {
+      await TripDocs.patch(exp.dataset.mineExp, { expires: exp.value || "" });
+      return renderMine();
+    }
+  });
+
   /* ------------------------------------------------------------------ */
   /*  המציג                                                              */
   /* ------------------------------------------------------------------ */
@@ -3578,11 +3810,13 @@ ${[marks, line].filter(Boolean).join("\n")}
   let docOpenId = null;             // מה שפתוח עכשיו, בשביל ציור אסינכרוני
 
   function openDoc(id) {
-    const d = docsCache.find((x) => x.id === id);
+    /* מסמך קבוע אינו ב-docsCache: הוא אינו של הטיול הזה. שני המאגרים
+       נבדקים כאן כדי שאותו כפתור "פתיחה" יעבוד בשניהם. */
+    const d = docsCache.find((x) => x.id === id) || mine.find((x) => x.id === id);
     const box = $("#docView");
     if (!d || !box) return;
     docOpenId = d.id;
-    const url = docUrls.get(d.id);
+    const url = docUrls.get(d.id) || mineUrls.get(d.id);
     const day = TRIP.days?.find((x) => x.n === Number(d.dayN));
 
     $("#docvTitle").textContent = d.title;
@@ -3697,6 +3931,7 @@ ${[marks, line].filter(Boolean).join("\n")}
 
   /** כל מקום שמציג מסמכים, בקריאה אחת */
   async function renderDocs() {
+    await renderMine();
     await renderTripDocs();
     await renderDocsView();
     renderNow();                 // הכפתור "הכרטיס של היום" תלוי במסמכים

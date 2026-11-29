@@ -5275,3 +5275,75 @@ button.rt__next:hover { background: rgba(127, 127, 127, 0.08); }
   border: 1px solid var(--line); border-radius: .7rem;
   background: var(--card); color: inherit;
 }
+
+/* ===================================================================
+   המסמכים הקבועים — של האדם, לא של הטיול
+   =================================================================== */
+
+.mine { display: grid; gap: .6rem; }
+.mine h3 { margin: 0; }
+
+.mine__banner {
+  margin: 0; padding: .5rem .7rem; border-radius: .7rem; font-size: .84rem;
+  background: color-mix(in srgb, #e0a243 18%, transparent); color: #8a5a12;
+}
+.mine__banner.is-bad {
+  background: color-mix(in srgb, #c2334d 16%, transparent); color: #a02038;
+}
+[data-theme="dark"] .mine__banner,
+:root:not([data-theme="light"]) .mine__banner { color: #e0a243; }
+[data-theme="dark"] .mine__banner.is-bad,
+:root:not([data-theme="light"]) .mine__banner.is-bad { color: #e97c7c; }
+
+.mine__list { display: grid; gap: .5rem; }
+
+.mine__card {
+  display: grid; gap: .5rem; align-items: center;
+  grid-template-columns: auto 1fr;
+  padding: .55rem; border: 1px solid var(--line); border-radius: .8rem;
+  background: var(--card);
+}
+.mine__card.is-warn { border-color: #e0a243; }
+.mine__card.is-bad  { border-color: #c2334d; }
+
+/*
+ * התמונה מטושטשת עד להקשה.
+ *
+ * זו הגנה מפני מבט מהצד בלבד — לא הצפנה, ולא נעילה. הטקסט ליד אומר
+ * בדיוק את זה, כי "מוגן" הוא מילה שאסור לשקר בה על צילום דרכון.
+ */
+.mine__thumb {
+  position: relative; inline-size: 68px; block-size: 68px;
+  padding: 0; border: 0; border-radius: .6rem; overflow: hidden; cursor: pointer;
+  background: var(--ink-700);
+  display: grid; place-items: center; font-size: 1.6rem;
+}
+.mine__thumb img {
+  inline-size: 100%; block-size: 100%; object-fit: cover;
+  filter: blur(9px) saturate(.6); transition: filter .18s;
+}
+.mine__thumb.is-open img { filter: none; }
+.mine__veil {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font-size: 1.1rem; background: rgba(0, 0, 0, .28);
+}
+
+.mine__body { display: grid; gap: .1rem; min-inline-size: 0; }
+.mine__body b { font-size: .92rem; }
+.mine__body small { font-size: .76rem; color: var(--txt-dim); }
+.mine__warn { color: #a02038 !important; font-weight: 600; }
+[data-theme="dark"] .mine__warn,
+:root:not([data-theme="light"]) .mine__warn { color: #e97c7c !important; }
+
+.mine__acts {
+  grid-column: 1 / -1; display: flex; gap: .4rem; align-items: center;
+  flex-wrap: wrap; justify-content: flex-end;
+}
+.mine__exp { display: flex; align-items: center; gap: .3rem; font-size: .74rem; color: var(--txt-dim); }
+.mine__exp input {
+  padding: .25rem .4rem; font: inherit; font-size: .76rem;
+  border: 1px solid var(--line); border-radius: .5rem;
+  background: var(--card); color: inherit;
+}
+
+.mine__add { display: grid; gap: .45rem; }

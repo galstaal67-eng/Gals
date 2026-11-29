@@ -30,6 +30,32 @@ const TripDocs = (() => {
    * והם נשארים כפי שהם כדי שמסמכים שהועלו קודם ימשיכו להיקרא נכון.
    * השאר הם מה שהעוזר מסוגל לזהות במסמך שהועלה אליו.
    */
+  /**
+   * המסמכים הקבועים של האדם.
+   *
+   * ── למה זה לא עוד טיול ──
+   * דרכון אינו שייך לטיול: הוא שייך לאדם, והוא אותו דרכון בטיול הבא
+   * ובזה שאחריו. לכן הוא נשמר תחת מזהה שמור אחד במקום להיות מועתק
+   * לכל טיול — העתקה הייתה מייצרת חמישה עותקים של צילום הדרכון
+   * במכשיר, וארבעה מהם היו מתיישנים בשקט.
+   *
+   * המזהה מתחיל ב-@ שאינו חוקי במזהה טיול (makeId מייצר אותיות,
+   * ספרות ומקפים), ולכן הוא לא יכול להתנגש בטיול אמיתי.
+   */
+  const ME = "@me";
+
+  /** מה שאפשר לשמור כמסמך קבוע, לפי סדר השימוש בפועל */
+  const MINE_KINDS = {
+    passport:  "דרכון",
+    visa:      "ויזה",
+    idcard:    "תעודת זהות",
+    driving:   "רישיון נהיגה בינלאומי",
+    card:      "כרטיס אשראי",
+    insurance: "ביטוח נסיעות",
+    health:    "חיסונים ובריאות",
+    other:     "מסמך אישי",
+  };
+
   const KINDS = {
     boarding:  "כרטיס עלייה למטוס",   // לשונית הטיסות
     ticket:    "כרטיס טיסה",          // לשונית הטיסות
@@ -87,8 +113,24 @@ const TripDocs = (() => {
   return {
     available: () => typeof indexedDB !== "undefined",
     KINDS,
-    label: (kind) => KINDS[kind] || KINDS.other,
+    ME,
+    MINE_KINDS,
+    label: (kind) => MINE_KINDS[kind] || KINDS[kind] || KINDS.other,
     dayOf,
+
+    /** המסמכים הקבועים, החדש אחרון — כמו כל רשימה אחרת כאן */
+    listMine() { return this.list(ME); },
+
+    /**
+     * כמה ימים נשארו לתוקף, או null כשאין תאריך.
+     * שלילי = כבר פג.
+     */
+    daysLeft(doc, todayISO) {
+      const exp = String(doc?.expires || "").slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(exp)) return null;
+      const today = todayISO || new Date().toISOString().slice(0, 10);
+      return Math.round((Date.parse(exp + "T12:00:00Z") - Date.parse(today + "T12:00:00Z")) / 864e5);
+    },
 
     /** כל המסמכים של טיול, ממוינים לפי זמן העלאה */
     async list(tripId) {
@@ -112,7 +154,8 @@ const TripDocs = (() => {
      * כל השדות אופציונליים — קובץ שמועלה ביד בלשונית הטיסות מגיע עם
      * leg ו-kind, ומסמך שהעוזר קרא מגיע גם עם כותרת, יום והערה.
      */
-    async add(tripId, { file, leg = null, kind = "other", who = "", title = "", dayN = null, note = "" }) {
+    async add(tripId, { file, leg = null, kind = "other", who = "", title = "",
+                        dayN = null, note = "", expires = "" }) {
       if (!file) throw new Error("לא נבחר קובץ.");
       if (file.size > MAX_BYTES) {
         throw new Error(`הקובץ גדול מדי (${Math.round(file.size / 1048576)}MB). עד 8MB.`);
@@ -126,6 +169,9 @@ const TripDocs = (() => {
         name: file.name,
         dayN,
         note: String(note || "").trim(),
+        /* תאריך תפוגה — רלוונטי למסמכים הקבועים: דרכון, ויזה, ביטוח
+           ורישיון בינלאומי כולם פגים, ובדיוק בזה נזכרים מאוחר מדי. */
+        expires: String(expires || "").slice(0, 10),
         type: file.type || "application/octet-stream",
         size: file.size,
         addedAt: new Date().toISOString(),
@@ -142,7 +188,7 @@ const TripDocs = (() => {
       const next = { ...doc };
       // `at` היא שעת האירוע שהמסמך שייך לו — מה שקובע מתי הכרטיס
       // קופץ מעצמו בקוביה. ריק פירושו "תגזור מלוח הזמנים".
-      ["title", "kind", "dayN", "note", "leg", "who", "at"].forEach((k) => {
+      ["title", "kind", "dayN", "note", "leg", "who", "at", "expires"].forEach((k) => {
         if (k in fields) next[k] = fields[k];
       });
       await tx("readwrite", (os) => os.put(next));
