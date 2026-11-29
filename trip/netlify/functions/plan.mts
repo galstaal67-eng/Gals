@@ -219,6 +219,7 @@ interface Brief {
   currency: string;
   musts: string;
   limits: string;
+  lessons: string;
   /* null = לא נשאלו. true = פעם ראשונה ביעד. false = כבר היו שם. */
   firstTime: boolean | null;
 }
@@ -289,6 +290,9 @@ function readBrief(raw: Record<string, unknown>): Brief | string {
     currency: str(raw.currency, 3),
     musts: str(raw.musts, 600),
     limits: str(raw.limits, 600),
+    /* מה שהמשתמש למד בטיולים קודמים, מסגירת הטיול. טקסט חופשי
+       שהלקוח כבר הרכיב — ראו TripLessons. */
+    lessons: str(raw.lessons, 1200),
   };
 }
 
@@ -349,6 +353,13 @@ function briefText(b: Brief): string {
     LODGING[b.lodging] ? `לינה: ${LODGING[b.lodging]}.` : "",
     b.musts ? `חובה שייכנס: ${b.musts}` : "",
     b.limits ? `מגבלות והעדפות: ${b.limits}` : "",
+    /* הלקחים הם הדבר היחיד בתדריך שבא מניסיון ולא מהצהרה, ולכן הם
+       אחרונים ומוסברים: בלי ההסבר המודל מתייחס אליהם כאל דרישות
+       ומנסה "לקיים" אותן ביום הראשון. */
+    b.lessons
+      ? `מה שהם למדו בטיולים קודמים שלהם — קחו בחשבון בלי להזכיר ` +
+        `במפורש:\n${b.lessons}`
+      : "",
   ];
   return lines.filter(Boolean).join("\n");
 }

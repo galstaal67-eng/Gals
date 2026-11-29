@@ -269,6 +269,12 @@
          קישור והרשאה. התוכן נבנה ב-app.js, כי הוא משתנה עם כל הזמנה. -->
     <section class="ov-view" id="tripsPeople" hidden></section>
 
+    <!-- ---------- סגירת הטיול ----------
+         אחרי הנחיתה בארץ: דירוג הטיול, דירוג האפליקציה, ולקחים
+         שנשמרים מחוץ לטיול כדי שהבא בתור ייבנה מתוכם. ראו openWrap
+         ב-app.js. -->
+    <section class="ov-view" id="tripsWrap" hidden></section>
+
     <!-- ---------- אשף הטיול החדש ----------
          התוכן נבנה כולו ב-wizard.js: חמישה שלבים שתלויים זה בזה
          (סוג הטיול קובע מה נשאל בהמשך), ושלושה מהם הם רשימות
@@ -722,6 +728,10 @@
     <!-- תזכורת יומית לפני הטיול. ברירת המחדל פתוחה, והמתג כאן. -->
     <div class="card pad" id="pushRow"></div>
 
+    <!-- לקחים מטיולים קודמים. הם חיים במכשיר ולא בטיול, ולכן הכרטיס
+         הזה מופיע בכל טיול ומראה את אותה רשימה. ראו lessons.js. -->
+    <div class="card pad" id="lessonsCard" hidden></div>
+
     <div class="card pad watch">
       <h3>🧑‍🤝‍🧑 רמת הליווי</h3>
       <p class="sm">
@@ -830,6 +840,7 @@
 
 <script src="assets/vendor/leaflet/leaflet.js"></script>
 <script src="assets/js/me.js"></script>
+<script src="assets/js/lessons.js"></script>
 <script src="assets/js/api.js"></script>
 <script src="assets/js/trips.js"></script>
 <script src="assets/js/wizard.js"></script>

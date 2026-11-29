@@ -238,6 +238,12 @@ const TripStore = (() => {
       packing: [
         { group: "מסמכים", items: ["דרכון בתוקף 6 חודשים+", "ביטוח נסיעות + מספר חירום", "אישורי טיסה ולינה"] },
         { group: "ביגוד", items: [] },
+        /* מה שנלמד בטיולים קודמים. קבוצה נפרדת ולא מעורבב בתוך
+           "מסמכים" או "ביגוד": הערך של "לא לשכוח מטען" הוא שרואים
+           שהוא בא ממקום אחר, וממנו מבינים למה הוא שם. */
+        ...((spec.packLessons || []).length
+          ? [{ group: "מהטיולים הקודמים", items: spec.packLessons.slice(0, 20) }]
+          : []),
       ],
     };
   }
@@ -703,7 +709,9 @@ const TripStore = (() => {
     stage(id, next) {
       const doc = id ? state.docs[id] : this.active();
       if (!doc) return null;
-      if (next === "planning" || next === "ready") {
+      /* ‎closed הוא מצב שלישי ולא סוף: טיול סגור נשאר קריא במלואו,
+         ואפשר להחזיר אותו ל-ready בלחיצה. ראו openWrap ב-app.js. */
+      if (next === "planning" || next === "ready" || next === "closed") {
         doc.stage = next;
         if (next === "ready") doc.closedAt = new Date().toISOString();
         this.save(doc);

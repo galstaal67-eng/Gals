@@ -150,7 +150,7 @@
     if (tabEl.id === "tab-map" && map) setTimeout(() => map.invalidateSize(), 60);
     // השיחה נטענת בכניסה ללשונית, ולא ברקע: סקירה של לשונית סגורה היא
     // בקשות רשת שאיש אינו רואה את תוצאתן
-    if (tabEl.id === "tab-info") renderPushRow();
+    if (tabEl.id === "tab-info") { renderPushRow(); renderLessons(); }
     if (tabEl.id === "tab-chat" && typeof TripChat !== "undefined") {
       TripChat.open();
       const wa = waGroupOf(TRIP);
@@ -5200,6 +5200,80 @@ ${[marks, line].filter(Boolean).join("\n")}
     renderPushRow();
   }
 
+  /**
+   * כרטיס הלקחים בלשונית המידע.
+   *
+   * הלקחים משפיעים על כל טיול חדש, ולכן חייבת להיות דרך לראות אותם,
+   * לשנות את התגית שלהם ולמחוק אחד שכבר לא נכון. כלל שפועל ברקע ואי
+   * אפשר לבטל אותו הוא לא כלל אלא תקלה.
+   */
+  function renderLessons() {
+    const box = $("#lessonsCard");
+    if (!box || typeof TripLessons === "undefined") return;
+    const list = TripLessons.all();
+
+    /* בלי לקחים הכרטיס אינו מופיע: כרטיס ריק בלשונית עמוסה הוא רעש.
+       הוא נולד עם הלקח הראשון, בסגירת הטיול הראשון. */
+    box.hidden = !list.length;
+    if (!list.length) return;
+
+    box.innerHTML = `
+      <h3>🧠 לקחים לטיול הבא</h3>
+      <p class="muted sm">נשמרים במכשיר הזה ולא בטיול. בפתיחת טיול חדש הם
+        נכנסים לתדריך של המתכנן, ומה שמסומן "ציוד" נכנס לרשימת הציוד.</p>
+      <div class="lsn">
+        ${list
+          .map(
+            (l) => `
+          <div class="lsn__row">
+            <span class="lsn__txt">${esc(l.text)}</span>
+            <span class="lsn__from">${esc(l.from || "")}</span>
+            <div class="wrap__tags" role="radiogroup" aria-label="סוג הלקח">
+              ${Object.entries(TripLessons.TAGS)
+                .map(
+                  ([k, name]) => `<button type="button" class="wrap__tag${l.tag === k ? " is-on" : ""}"
+                     data-lsn-tag="${esc(l.id)}" data-tag="${k}" role="radio"
+                     aria-checked="${l.tag === k}">${esc(name)}</button>`
+                )
+                .join("")}
+            </div>
+            <button type="button" class="wrap__drop" data-lsn-drop="${esc(l.id)}"
+                    aria-label="מחיקת הלקח">✕</button>
+          </div>`
+          )
+          .join("")}
+      </div>
+      <div class="lsn__add">
+        <input type="text" id="lsnNew" maxlength="180"
+               placeholder="להוסיף לקח: למשל, לא לשכוח מטען לנייד" />
+        <button type="button" class="btn btn--sm btn--primary" data-lsn-add>הוספה</button>
+      </div>`;
+  }
+
+  $("#lessonsCard")?.addEventListener("click", (e) => {
+    const tag = e.target.closest("[data-lsn-tag]");
+    if (tag) { TripLessons.retag(tag.dataset.lsnTag, tag.dataset.tag); return renderLessons(); }
+
+    const drop = e.target.closest("[data-lsn-drop]");
+    if (drop) { TripLessons.remove(drop.dataset.lsnDrop); return renderLessons(); }
+
+    if (e.target.closest("[data-lsn-add]")) {
+      const inp = $("#lsnNew");
+      const text = inp?.value || "";
+      if (!text.trim()) return;
+      TripLessons.add(text, TripLessons.guess(text), TRIP?.meta?.title || "");
+      renderLessons();
+      $("#lsnNew")?.focus();
+    }
+  });
+
+  $("#lessonsCard")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.id === "lsnNew") {
+      e.preventDefault();
+      $("#lessonsCard [data-lsn-add]")?.click();
+    }
+  });
+
   /** שורת המצב בלשונית המידע */
   function renderPushRow() {
     const box = $("#pushRow");
@@ -5787,6 +5861,292 @@ ${[marks, line].filter(Boolean).join("\n")}
     return WA_RE.test(link) ? link : "";
   };
 
+  /* ---------------------------- סגירת הטיול ---------------------------- */
+
+  /*
+   * ── למה בכלל "סגירה" ולא סתם טיול שנגמר ──
+   *
+   * טיול שנגמר ונשאר פתוח הופך לרעש: הוא ממשיך להיות הטיול הפעיל,
+   * הקוביה ממשיכה לדבר עליו, והטיול הבא נפתח לידו בלי שאף אחד הסיק
+   * מהקודם דבר. הסגירה היא הרגע שבו שואלים את ארבע השאלות שאיש לא
+   * שואל אחרת — ואז מניחים אותו.
+   *
+   * שלוש התשובות הולכות לשלושה מקומות שונים, וזה לא מקרי:
+   *
+   *   דירוג הטיול   → מסמך הטיול. הוא של הטיול הזה, והשותפים רואים.
+   *   דירוג האפליקציה → השרת. משוב שנשאר במכשיר הכותב הוא טקסט
+   *                    שנכתב לעצמו.
+   *   לקחים         → המכשיר, מחוץ לכל טיול. זה היחיד מהשלושה שנועד
+   *                    להיקרא **בפעם הבאה**, ולכן הוא היחיד שאסור לו
+   *                    לשבת במסמך של טיול שנגמר.
+   */
+
+  let wrap = null;
+
+  /** האם הטיול כבר מאחורינו — יום אחרי החזרה ואילך */
+  function tripIsOver(doc) {
+    const days = doc?.days || [];
+    const last = days[days.length - 1]?.date;
+    if (!last) return false;
+    return todayISO() > last;
+  }
+
+  const isClosed = (doc) => (doc?.stage || "ready") === "closed";
+
+  function openWrap(id) {
+    const tripId = id || TripStore.activeId();
+    const doc = TripStore.list().find((t) => t.id === tripId);
+    if (!doc) return;
+
+    const was = doc.closing || {};
+    wrap = {
+      tripId,
+      title: doc.meta?.title || "הטיול",
+      score: Number(was.score) || 0,
+      note: String(was.note || ""),
+      appScore: Number(was.appScore) || 0,
+      appNote: String(was.appNote || ""),
+      /* שורה ריקה אחת פתוחה: רשימה ריקה לגמרי נראית כמו "אין מה
+         לכתוב", ושורה אחת היא הזמנה */
+      lessons: [{ text: "", tag: "plan" }],
+      busy: false,
+      err: "",
+    };
+
+    $("#tripsPicker").hidden = true;
+    $("#tripsWizard").hidden = true;
+    $("#tripsPeople").hidden = true;
+    $("#tripsJoin").hidden = true;
+    $("#tripsWrap").hidden = false;
+    overlay().hidden = false;
+    paintWrap();
+  }
+
+  /** חמישה כוכבים, בתור קבוצת רדיו אמיתית */
+  function starsHTML(field, value, label) {
+    const stars = [1, 2, 3, 4, 5]
+      .map(
+        (n) => `<button type="button" class="wrap__star${n <= value ? " is-on" : ""}"
+                   data-wrap-star="${field}" data-n="${n}"
+                   role="radio" aria-checked="${n === value}"
+                   aria-label="${n} מתוך 5">${n <= value ? "★" : "☆"}</button>`
+      )
+      .join("");
+    return `<div class="wrap__stars" role="radiogroup" aria-label="${esc(label)}">${stars}</div>`;
+  }
+
+  function lessonRowsHTML() {
+    return wrap.lessons
+      .map(
+        (l, i) => `
+        <div class="wrap__lesson">
+          <input type="text" data-wrap-lesson="${i}" value="${esc(l.text)}"
+                 placeholder="למשל: לא לשכוח מטען לנייד" maxlength="180" />
+          <div class="wrap__tags" role="radiogroup" aria-label="סוג הלקח">
+            ${Object.entries(TripLessons.TAGS)
+              .map(
+                ([k, name]) => `<button type="button" class="wrap__tag${l.tag === k ? " is-on" : ""}"
+                   data-wrap-tag="${i}" data-tag="${k}" role="radio"
+                   aria-checked="${l.tag === k}">${esc(name)}</button>`
+              )
+              .join("")}
+          </div>
+          ${wrap.lessons.length > 1
+            ? `<button type="button" class="wrap__drop" data-wrap-drop="${i}"
+                 aria-label="הסרת השורה">✕</button>`
+            : ""}
+        </div>`
+      )
+      .join("");
+  }
+
+  function paintWrap() {
+    const box = $("#tripsWrap");
+    if (!box || !wrap) return;
+    const kept = TripLessons.count();
+
+    box.innerHTML = `
+      <div class="ov-head">
+        <h2>🏁 סגירת הטיול — ${esc(wrap.title)}</h2>
+        <button class="icon-btn" data-wrap-close aria-label="סגירה">✕</button>
+      </div>
+
+      <div class="wrap__body">
+        <section class="wrap__q">
+          <h3>איך היה הטיול?</h3>
+          ${starsHTML("score", wrap.score, "דירוג הטיול")}
+          <textarea data-wrap-f="note" rows="2" maxlength="600"
+            placeholder="מה היה הכי טוב, ומה פחות">${esc(wrap.note)}</textarea>
+          <p class="wrap__hint">נשמר בטיול עצמו — גם השותפים רואים.</p>
+        </section>
+
+        <section class="wrap__q">
+          <h3>ואיך הייתה האפליקציה?</h3>
+          ${starsHTML("appScore", wrap.appScore, "דירוג האפליקציה")}
+          <textarea data-wrap-f="appNote" rows="2" maxlength="2000"
+            placeholder="מה הפריע, מה היה חסר, מה היה מיותר">${esc(wrap.appNote)}</textarea>
+          <p class="wrap__hint">נשלח אלינו. בלי שם, בלי מייל ובלי טלפון.</p>
+        </section>
+
+        <section class="wrap__q">
+          <h3>מה לזכור לטיול הבא?</h3>
+          <p class="wrap__hint">
+            אלה לא נשמרים בטיול הזה אלא אצלכם — וכשתפתחו טיול חדש הם
+            ייכנסו לתדריך של המתכנן, ומה שסומן כציוד ייכנס לרשימת הציוד.
+          </p>
+          <div class="wrap__lessons">${lessonRowsHTML()}</div>
+          <button type="button" class="btn btn--sm" data-wrap-add>➕ עוד לקח</button>
+          ${kept ? `<p class="wrap__hint">כבר שמורים אצלכם ${kept}
+            ${kept === 1 ? "לקח" : "לקחים"} מטיולים קודמים.</p>` : ""}
+        </section>
+
+        ${wrap.err ? `<p class="wrap__err">${esc(wrap.err)}</p>` : ""}
+      </div>
+
+      <div class="ov-foot">
+        <button class="btn" data-wrap-skip>לא עכשיו</button>
+        <button class="btn btn--primary" data-wrap-save ${wrap.busy ? "disabled" : ""}>
+          ${wrap.busy ? "סוגר…" : "🏁 סגירת הטיול"}</button>
+      </div>`;
+  }
+
+  /**
+   * השמירה.
+   *
+   * הסגירה עצמה אינה תלויה בשרת: אם המשוב לא נשלח, הטיול עדיין נסגר
+   * והדירוג נשמר במסמך. להיתקע ב"סוגר…" בגלל רשת בשדה תעופה היה
+   * הופך את הסגירה למשהו שנמנעים ממנו.
+   */
+  async function saveWrap() {
+    if (!wrap || wrap.busy) return;
+    wrap.busy = true;
+    wrap.err = "";
+    paintWrap();
+
+    const doc = TripStore.list().find((t) => t.id === wrap.tripId);
+    if (!doc) { wrap.busy = false; return; }
+
+    /* 1 · הלקחים — קודם, כי הם מה שחשוב באמת, והם אינם תלויים בדבר */
+    let added = 0;
+    wrap.lessons.forEach((l) => {
+      if (TripLessons.add(l.text, l.tag, wrap.title)) added++;
+    });
+
+    /* 2 · המשוב על האפליקציה */
+    let sent = false;
+    if (wrap.appScore) {
+      try {
+        const res = await fetch("/api/feedback", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            rating: wrap.appScore,
+            body: wrap.appNote,
+            tripScore: wrap.score || null,
+            tripId: wrap.tripId,
+          }),
+        });
+        sent = res.ok;
+      } catch { sent = false; }
+    }
+
+    /* 3 · הדירוג במסמך, והטיול נסגר */
+    doc.closing = {
+      score: wrap.score || null,
+      note: wrap.note,
+      appScore: wrap.appScore || null,
+      appNote: wrap.appNote,
+      sent,
+      at: new Date().toISOString(),
+    };
+    doc.stage = "closed";
+    TripStore.save(doc);
+    if (doc.id === TRIP?.id) { TRIP = doc; renderStage(); }
+
+    const wanted = !!wrap.appScore;
+    wrap = null;
+    $("#tripsWrap").hidden = true;
+    renderTripList();
+    $("#tripsPicker").hidden = false;
+
+    const bits = ["הטיול נסגר"];
+    if (added) bits.push(`${added} ${added === 1 ? "לקח נשמר" : "לקחים נשמרו"} לטיול הבא`);
+    if (wanted && !sent) bits.push("המשוב לא נשלח, והוא שמור בטיול");
+    toast(bits.join(" · ") + ".");
+  }
+
+  $("#tripsWrap").addEventListener("click", (e) => {
+    if (!wrap) return;
+
+    if (e.target.closest("[data-wrap-close]") || e.target.closest("[data-wrap-skip]")) {
+      wrap = null;
+      $("#tripsWrap").hidden = true;
+      $("#tripsPicker").hidden = false;
+      renderTripList();
+      return;
+    }
+
+    const star = e.target.closest("[data-wrap-star]");
+    if (star) {
+      const f = star.dataset.wrapStar;
+      const n = Number(star.dataset.n);
+      wrap[f] = wrap[f] === n ? 0 : n;    // לחיצה חוזרת מבטלת
+      return paintWrap();
+    }
+
+    const tag = e.target.closest("[data-wrap-tag]");
+    if (tag) {
+      wrap.lessons[Number(tag.dataset.wrapTag)].tag = tag.dataset.tag;
+      return paintWrap();
+    }
+
+    const drop = e.target.closest("[data-wrap-drop]");
+    if (drop) {
+      wrap.lessons.splice(Number(drop.dataset.wrapDrop), 1);
+      return paintWrap();
+    }
+
+    if (e.target.closest("[data-wrap-add]")) {
+      wrap.lessons.push({ text: "", tag: "plan" });
+      paintWrap();
+      $("#tripsWrap [data-wrap-lesson]:last-of-type")?.focus();
+      return;
+    }
+
+    if (e.target.closest("[data-wrap-save]")) return saveWrap();
+  });
+
+  /* הקלדה נקראת ישירות מהשדות, בלי ציור מחדש שיגנוב את הסמן */
+  $("#tripsWrap").addEventListener("input", (e) => {
+    if (!wrap) return;
+    const f = e.target.dataset.wrapF;
+    if (f) { wrap[f] = e.target.value; return; }
+
+    const i = e.target.dataset.wrapLesson;
+    if (i !== undefined) {
+      const row = wrap.lessons[Number(i)];
+      row.text = e.target.value;
+      /* התגית מנוחשת מהטקסט כל עוד המשתמש לא בחר בעצמו */
+      if (!row.touched) {
+        const guess = TripLessons.guess(row.text);
+        if (guess !== row.tag) {
+          row.tag = guess;
+          const btns = e.target.closest(".wrap__lesson")?.querySelectorAll("[data-wrap-tag]");
+          btns?.forEach((b) => {
+            const on = b.dataset.tag === guess;
+            b.classList.toggle("is-on", on);
+            b.setAttribute("aria-checked", String(on));
+          });
+        }
+      }
+    }
+  });
+
+  $("#tripsWrap").addEventListener("click", (e) => {
+    const tag = e.target.closest("[data-wrap-tag]");
+    if (tag && wrap) wrap.lessons[Number(tag.dataset.wrapTag)].touched = true;
+  }, true);
+
   /* ---------------------------- מסך הפתיחה ---------------------------- */
 
   const overlay = () => $("#tripsOverlay");
@@ -5800,7 +6160,11 @@ ${[marks, line].filter(Boolean).join("\n")}
   function closeTrips() { overlay().hidden = true; }
 
   function renderTripList() {
-    const list = TripStore.list();
+    /* טיול סגור יורד לתחתית: הוא עדיין כאן במלואו, אבל הוא כבר לא
+       מה שמחפשים כשפותחים את הרשימה */
+    const list = TripStore.list().sort(
+      (a, b) => Number(isClosed(a)) - Number(isClosed(b))
+    );
     const activeId = TripStore.activeId();
 
     $("#tripsList").innerHTML = list
@@ -5809,10 +6173,13 @@ ${[marks, line].filter(Boolean).join("\n")}
         const from = d[0]?.date || "";
         const to = d[d.length - 1]?.date || "";
         const people = (t.travellers || []).length;
+        const closed = (t.stage || "ready") === "closed";
+        const sc = Number(t.closing?.score) || 0;
         const meta = [
           d.length ? `${d.length} ימים` : "",
           from ? `${fullDate(from)} – ${fullDate(to)}` : "",
           people ? `${people} נוסעים` : "",
+          closed && sc ? "★".repeat(sc) : "",
         ].filter(Boolean).join(" · ");
         return `
           <div class="trip-row ${t.id === activeId ? "is-active" : ""}">
@@ -5821,8 +6188,16 @@ ${[marks, line].filter(Boolean).join("\n")}
               <span class="trip-row__meta">${esc(meta)}</span>
             </button>
             ${t.id === activeId ? '<span class="trip-row__badge">פעיל</span>' : ""}
+            ${closed ? '<span class="trip-row__badge is-done">נסגר</span>' : ""}
             ${TripMe.role(t.id) === "member"
               ? '<span class="trip-row__badge is-guest">צפייה</span>' : ""}
+            ${closed
+              ? `<button class="trip-row__del" data-replan="${esc(t.id)}" type="button"
+                    title="לתכנן טיול חדש על בסיס זה" aria-label="לתכנן שוב">🔁</button>`
+              : tripIsOver(t) && TripMe.role(t.id) !== "member"
+              ? `<button class="trip-row__del" data-wrap-open="${esc(t.id)}" type="button"
+                    title="סגירת הטיול: דירוג ולקחים" aria-label="סגירת הטיול">🏁</button>`
+              : ""}
             <button class="trip-row__del" data-people="${esc(t.id)}" type="button"
                     title="מי בטיול, והזמנות" aria-label="מי בטיול">👥</button>
             <button class="trip-row__del" data-edit-trip="${esc(t.id)}" type="button"
@@ -6039,9 +6414,31 @@ ${[marks, line].filter(Boolean).join("\n")}
     if (!bar) return;
     const stage = TRIP?.stage || "ready";
     const planning = stage === "planning";
+    const closed = stage === "closed";
 
     bar.hidden = false;
     bar.className = `stage is-${stage}`;
+
+    /*
+     * הטיול הסתיים ונסגר.
+     *
+     * הוא נשאר קריא במלואו — הימים, המסמכים, ההוצאות והתמונות —
+     * ומכאן אפשר לפתוח אותו מחדש או לתכנן טיול חדש על בסיסו. זה מה
+     * שהופך את הסגירה למשהו שאפשר ללחוץ עליו בלי חשש.
+     */
+    if (closed) {
+      const sc = Number(TRIP?.closing?.score) || 0;
+      bar.innerHTML = `<span class="stage__txt">
+          <b>🏁 הטיול נסגר${sc ? ` · ${"★".repeat(sc)}${"☆".repeat(5 - sc)}` : ""}</b>
+          הכול כאן ונשאר לקריאה. אפשר לפתוח אותו מחדש, או לתכנן
+          טיול חדש על בסיסו.</span>
+        ${mayEdit()
+          ? `<button type="button" class="btn btn--sm btn--primary" data-replan="${esc(TRIP.id)}">
+               🔁 לתכנן טיול כזה שוב</button>
+             <button type="button" class="btn btn--sm" data-stage="ready">פתיחה מחדש</button>`
+          : ""}`;
+      return;
+    }
 
     /* חבר שאינו מנהל רואה את המצב, ולא את הכפתורים שמשנים אותו */
     if (!mayEdit()) {
@@ -6072,6 +6469,14 @@ ${[marks, line].filter(Boolean).join("\n")}
          }</button>
          <button type="button" class="btn btn--sm btn--primary" data-stage="ready">
            🚀 פתיחת הטיול</button>`
+      : tripIsOver(TRIP)
+      /* חזרנו. "מה לארוז" כבר לא רלוונטי, והשאלה היחידה שנשארה היא
+         מה לוקחים מכאן הלאה. */
+      ? `<span class="stage__txt"><b>🛬 חזרתם מהטיול</b>
+           שווה לסגור אותו: דירוג, הערות, ולקחים שייכנסו לטיול הבא.</span>
+         <button type="button" class="btn btn--sm btn--primary" data-wrap-open="${esc(TRIP.id)}">
+           🏁 סגירת הטיול</button>
+         <button type="button" class="btn btn--sm" data-prep>🧳 הרשימות</button>`
       : `<span class="stage__txt"><b>✅ הטיול פתוח</b>
            מכאן זה הכנות: מה להזמין, מה לארוז ומה לבדוק לפני היציאה.</span>
          <button type="button" class="btn btn--sm btn--primary" data-prep>🧳 הכנות ליציאה</button>
@@ -6091,6 +6496,12 @@ ${[marks, line].filter(Boolean).join("\n")}
   document.addEventListener("click", (e) => {
     if (e.target.closest("[data-people-active]")) return openPeople(TripStore.activeId());
     if (e.target.closest("[data-chat-tab]")) return selectTab($("#tab-chat"));
+
+    const wo = e.target.closest("[data-wrap-open]");
+    if (wo) return openWrap(wo.dataset.wrapOpen);
+
+    const rp = e.target.closest("[data-replan]");
+    if (rp) return replanFrom(rp.dataset.replan);
 
     const st = e.target.closest("[data-stage]");
     if (st) {
@@ -6188,10 +6599,60 @@ ${[marks, line].filter(Boolean).join("\n")}
     toastAt = setTimeout(() => { box.hidden = true; }, 7000);
   }
 
-  function openWizard() {
+  function openWizard(seed) {
     $("#tripsPicker").hidden = true;
+    $("#tripsPeople").hidden = true;
+    $("#tripsWrap").hidden = true;
     $("#tripsWizard").hidden = false;
-    TripWizard.open();
+    TripWizard.open(seed);
+  }
+
+  /**
+   * "לתכנן טיול כזה שוב".
+   *
+   * לא שכפול של הטיול: המסלול עצמו לא מועתק, כי הערך שבתכנון מחדש הוא
+   * שהוא ייבנה מחדש — הפעם עם הלקחים שנלמדו. מה שעובר הוא מה שלא
+   * משתנה: לאן, איזה סוג, מי נוסע ובאיזה מטבע. התאריכים נשארים ריקים,
+   * כי טיול חדש הוא בתאריכים חדשים.
+   */
+  function replanFrom(id) {
+    const doc = TripStore.list().find((t) => t.id === id);
+    if (!doc) return;
+
+    /* היעדים כפי שהוקלדו באשף, עם מספר הלילות בכל אחד. אם התדריך
+       המקורי לא נשמר, נגזר מהימים עצמם. */
+    const stops = doc.brief?.stops?.length
+      ? doc.brief.stops.map((s) => ({ name: s.name, nights: s.nights }))
+      : (() => {
+          const byRegion = new Map();
+          (doc.days || []).forEach((d) => {
+            const k = d.region || d.title;
+            if (k) byRegion.set(k, (byRegion.get(k) || 0) + 1);
+          });
+          return [...byRegion].map(([name, nights]) => ({ name, nights }));
+        })();
+
+    /* החבורות — אותם אנשים, בלי כתובות: הזמנה נשלחת מחדש ממילא */
+    const byCouple = new Map();
+    (doc.travellers || []).forEach((t) => {
+      const k = Number(t.couple) || 1;
+      byCouple.set(k, [...(byCouple.get(k) || []), t.name]);
+    });
+    const parties = [...byCouple.values()].map((names) => ({
+      kind: names.length > 1 ? "couple" : "single",
+      names: names.length > 1 ? names.slice(0, 2) : [names[0], ""],
+      email: "", phone: "",
+    }));
+
+    overlay().hidden = false;
+    openWizard({
+      kind: doc.kind,
+      title: doc.meta?.title || "",
+      currency: doc.currency,
+      stops: stops.length ? stops : [{ name: doc.meta?.title || "", nights: 3 }],
+      parties: parties.length ? parties : null,
+    });
+    toast("אותם יעדים, תאריכים חדשים — והלקחים שלכם כבר בפנים.");
   }
 
   $("#newTripBtn").addEventListener("click", openWizard);

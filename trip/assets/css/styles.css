@@ -5100,3 +5100,89 @@ button.rt__next:hover { background: rgba(127, 127, 127, 0.08); }
 .push-row__txt b { font-size: .95rem; }
 .push-row__txt span { font-size: .82rem; line-height: 1.5; color: var(--txt-dim); }
 .push-row .btn { flex: 0 0 auto; }
+
+/* ===================================================================
+   סגירת הטיול, והלקחים שנשארים אחריה
+   =================================================================== */
+
+.wrap__body { display: grid; gap: 1.1rem; padding: .2rem 0 .6rem; }
+
+.wrap__q { display: grid; gap: .5rem; }
+.wrap__q h3 { margin: 0; font-size: 1rem; }
+.wrap__q textarea {
+  width: 100%; padding: .55rem .7rem; font: inherit; resize: vertical;
+  border: 1px solid var(--line); border-radius: .7rem;
+  background: var(--card); color: inherit;
+}
+.wrap__hint { margin: 0; font-size: .78rem; color: var(--txt-dim); line-height: 1.5; }
+.wrap__err {
+  margin: 0; padding: .5rem .7rem; border-radius: .7rem;
+  background: color-mix(in srgb, #e05c5c 12%, transparent); color: #b23b3b;
+  font-size: .85rem;
+}
+
+/* הכוכבים גדולים בכוונה: זו הקשה אחת על מסך קטן, ביד אחת */
+.wrap__stars { display: flex; gap: .15rem; }
+.wrap__star {
+  padding: .1rem .2rem; font-size: 1.7rem; line-height: 1;
+  border: 0; background: none; cursor: pointer;
+  color: var(--line); transition: color .12s, transform .12s;
+}
+.wrap__star.is-on { color: #f0b429; }
+.wrap__star:hover { transform: scale(1.12); }
+
+.wrap__lessons { display: grid; gap: .5rem; }
+.wrap__lesson {
+  display: grid; gap: .35rem; align-items: center;
+  grid-template-columns: 1fr auto auto;
+}
+.wrap__lesson input {
+  grid-column: 1 / -1; width: 100%; padding: .5rem .7rem; font: inherit;
+  border: 1px solid var(--line); border-radius: .7rem;
+  background: var(--card); color: inherit;
+}
+.wrap__tags { display: flex; gap: .3rem; }
+.wrap__tag {
+  padding: .2rem .6rem; font-size: .76rem; cursor: pointer;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: var(--card); color: var(--txt-dim);
+}
+.wrap__tag.is-on {
+  border-color: var(--brand); color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+}
+.wrap__drop {
+  padding: .2rem .45rem; font-size: .9rem; line-height: 1; cursor: pointer;
+  border: 0; border-radius: .5rem; background: none; color: var(--txt-dim);
+}
+.wrap__drop:hover { color: #b23b3b; }
+
+.trip-row__badge.is-done {
+  background: color-mix(in srgb, var(--txt-dim) 14%, transparent);
+  color: var(--txt-dim);
+}
+
+/* הלקחים בלשונית המידע */
+.lsn { display: grid; gap: .45rem; margin: .6rem 0; }
+.lsn__row {
+  display: grid; gap: .3rem .5rem; align-items: center;
+  grid-template-columns: 1fr auto auto;
+  padding: .5rem .6rem; border: 1px solid var(--line); border-radius: .7rem;
+  background: var(--card);
+}
+.lsn__txt { grid-column: 1 / -1; font-size: .88rem; line-height: 1.45; }
+.lsn__from { font-size: .72rem; color: var(--txt-dim); }
+.lsn__add { display: flex; gap: .4rem; }
+.lsn__add input {
+  flex: 1 1 auto; min-width: 0; padding: .5rem .7rem; font: inherit;
+  border: 1px solid var(--line); border-radius: .7rem;
+  background: var(--card); color: inherit;
+}
+
+/* הלקחים באשף */
+.wz__lessons {
+  margin: .2rem 0 0; padding: .55rem .7rem; border-radius: .7rem;
+  font-size: .82rem; line-height: 1.55;
+  background: color-mix(in srgb, var(--brand) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand) 22%, transparent);
+}

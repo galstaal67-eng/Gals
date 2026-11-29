@@ -523,7 +523,27 @@ const TripWizard = (() => {
 
     <label class="wz__fld">מגבלות והעדפות <span class="muted">(לא חובה)</span>
       <textarea data-wz-f="limits" rows="2"
-        placeholder="ללא גלוטן, קושי בהליכה, עם תינוק, בלי קימה מוקדמת…">${esc(b.limits)}</textarea></label>`;
+        placeholder="ללא גלוטן, קושי בהליכה, עם תינוק, בלי קימה מוקדמת…">${esc(b.limits)}</textarea></label>
+
+    ${lessonsNote()}`;
+
+  /*
+   * הלקחים מטיולים קודמים, כאן ולא בשקט.
+   *
+   * הם נכנסים לתדריך בין אם רואים אותם ובין אם לא, ולכן הם חייבים
+   * להיות גלויים: תכנון שמושפע ממשהו שהמשתמש לא יודע עליו הוא תכנון
+   * שהוא לא יכול להסביר לעצמו.
+   */
+  const lessonsNote = () => {
+    if (typeof TripLessons === "undefined") return "";
+    const list = TripLessons.all();
+    if (!list.length) return "";
+    const some = list.slice(0, 3).map((l) => l.text);
+    return `<p class="wz__lessons">🧠 <b>${list.length}
+      ${list.length === 1 ? "לקח" : "לקחים"} מטיולים קודמים</b> ייכנסו לתכנון:
+      ${esc(some.join(" · "))}${list.length > 3 ? " ועוד" : ""}.
+      <span class="muted">אפשר לערוך אותם בלשונית מידע וציוד.</span></p>`;
+  };
 
   /* ---------- מסך הבנייה ---------- */
 
@@ -590,6 +610,9 @@ const TripWizard = (() => {
       currency: b.currency,
       musts: b.musts,
       limits: b.limits,
+      /* מה שנלמד בטיולים קודמים. נשלח כטקסט ונכנס לתדריך — ראו
+         ‎TripLessons ו-plan.mts. */
+      lessons: typeof TripLessons === "undefined" ? "" : TripLessons.forPlanner(),
     };
   }
 
@@ -630,6 +653,9 @@ const TripWizard = (() => {
       notes: b.musts,
       travellers,
       brief: brief(),
+      /* לקחי הציוד נכנסים לרשימה של הטיול החדש כפריטים לכל דבר —
+         זה החצי השני של מה שהמתכנן מקבל כטקסט */
+      packLessons: typeof TripLessons === "undefined" ? [] : TripLessons.packItems(),
     });
   }
 
@@ -838,10 +864,31 @@ const TripWizard = (() => {
     if (el && !bound) { bind(); bound = true; }
   }
 
-  function open() {
+  /**
+   * ‎seed — יעדים וסוג מטיול שכבר היה, כשפותחים "לתכנן טיול כזה שוב".
+   *
+   * התאריכים **אינם** מועתקים: טיול חדש הוא בתאריכים חדשים, והעתקת
+   * תאריכים שעברו הייתה מייצרת טיול שכבר קרה. השמות והחבורות כן
+   * מועתקים — אלה אותם אנשים.
+   */
+  function open(seed) {
     if (!el) return;
     at = 0;
     b = blank();
+    if (seed) {
+      if (seed.kind) b.kind = seed.kind;
+      if (seed.title) b.title = seed.title;
+      if (seed.currency) b.currency = seed.currency;
+      if (seed.stops?.length) {
+        b.stops = seed.stops.map((s) => ({
+          name: String(s.name || ""), nights: Number(s.nights) || 3,
+          place: null, state: "",
+        }));
+      }
+      if (seed.parties?.length) b.parties = seed.parties;
+      /* הטיול הקודם כבר היה, ולכן זה כבר לא הביקור הראשון */
+      if (seed.kind === "city") b.firstTime = false;
+    }
     busy = null;
     lookups = new Map();
     el.dataset.err = "";
