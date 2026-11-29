@@ -72,7 +72,9 @@
   /* ==================================================================== */
 
   const DEFAULT_STATE = {
-    theme: "dark",
+    /* בהיר כברירת מחדל. רוב השימוש הוא בחוץ ובאור יום — שם מסך כהה
+       נקרא פחות טוב, לא יותר. הכפתור בסרגל מחליף, והבחירה נשמרת. */
+    theme: "light",
     rates: { "₾": 1.33, "$": 3.45, "€": 4.00, "£": 4.65, "₪": 1 },
     people: [
       { name: "גל",  group: 1 },
@@ -116,6 +118,11 @@
   function applyTheme() {
     document.documentElement.dataset.theme = state.theme;
     $("#themeToggle").textContent = state.theme === "dark" ? "🌙" : "☀️";
+    /* פס הכתובת של הדפדפן הולך אחרי האפליקציה ולא אחרי מערכת ההפעלה:
+       למשתמש יש כאן מתג משלו, וסרגל כהה מעל אפליקציה בהירה הוא פשוט
+       לא נכון. */
+    const bar = document.querySelector('meta[name="theme-color"]');
+    if (bar) bar.setAttribute("content", state.theme === "dark" ? "#080d14" : "#f4f6fa");
   }
 
   $("#themeToggle").addEventListener("click", () => {

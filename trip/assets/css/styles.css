@@ -2070,6 +2070,453 @@ main { scroll-margin-top: calc(68px + var(--clock-h)); }
 .ovs__end:hover .sc-disc { stroke: var(--moss); stroke-dasharray: none; }
 .ovs__end:hover .sc-g { stroke: var(--moss); }
 
+/* ---------- התרשים של כל הטיול ---------- */
+
+/* כל הימים זה לצד זה, עמודה צבעונית לכל יום — כרזת מסלול מאוירת.
+   גם כאן ה-SVG נושא מבנה בלבד: לכל עמודה יש גוון אחד (--tc-h), וכל
+   שאר הצבעים שלה — הרקע, השביל, קו הרקיע — נגזרים ממנו. חמישה גוונים
+   שחוזרים במחזור, כך ששני ימים סמוכים לעולם אינם באותו צבע. */
+.ovd--all { min-inline-size: 72px; }
+.ovd--all b { white-space: nowrap; }
+
+/* יחידת הציור היא פיקסל של טלפון: 54 לעמודה. מתחת לזה השמות אינם
+   נקראים, ולכן טיול ארוך נגלל הצידה במקום להתכווץ; ומעל 86 המדליונים
+   נהיים ענקיים, ולכן במסך רחב התרשים נעצר שם. */
+.ovs__art--trip {
+  max-inline-size: calc(var(--tc-n, 6) * 86px);
+  margin-inline: auto;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  padding: 6px 4px 2px;
+}
+.ovs__art--trip .ovs__svg { min-inline-size: calc(var(--tc-n, 6) * 54px); }
+
+.tc-col--1 { --tc-h: #5b9bd5; }
+.tc-col--2 { --tc-h: #f0a23a; }
+.tc-col--3 { --tc-h: #8e7fd6; }
+.tc-col--4 { --tc-h: #4fb37f; }
+.tc-col--5 { --tc-h: #45b4d6; }
+
+.tc-col {
+  --tc-bg: color-mix(in srgb, var(--tc-h) 30%, var(--ink-850));
+  --tc-way: color-mix(in srgb, #fff3d6 30%, var(--tc-bg));
+  --tc-sil: color-mix(in srgb, var(--tc-h) 48%, var(--ink-850));
+  --tc-cloud: rgba(255, 255, 255, .13);
+  --tc-ink: color-mix(in srgb, var(--tc-h) 42%, #16202c);
+}
+[data-theme="light"] .tc-col {
+  --tc-bg: color-mix(in srgb, var(--tc-h) 46%, #fff);
+  --tc-way: color-mix(in srgb, #fff6de 82%, var(--tc-bg));
+  --tc-sil: color-mix(in srgb, var(--tc-h) 76%, #fff);
+  --tc-cloud: rgba(255, 255, 255, .78);
+}
+
+.tc-bg { fill: var(--tc-bg); }
+.tc-cloud { fill: var(--tc-cloud); }
+.tc-hill { fill: var(--tc-sil); }
+.tc-snow { fill: rgba(255, 255, 255, .82); }
+.tc-trunk { fill: none; stroke: var(--tc-sil); stroke-width: 1.6; }
+
+/* השביל: גוף בהיר, ועליו קו מקווקו דק — כמו בכרזה */
+.tc-path, .tc-path-mark { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.tc-path { stroke: var(--tc-way); stroke-width: 7.5; }
+.tc-path-mark {
+  stroke: color-mix(in srgb, var(--tc-h) 55%, transparent);
+  stroke-width: 1; stroke-dasharray: 2.5 4;
+}
+
+.tc-head { cursor: pointer; }
+.tc-hit { fill: transparent; }
+.tc-head:hover .tc-hit,
+.tc-head:focus-visible .tc-hit { fill: rgba(255, 255, 255, .16); }
+.tc-head:focus-visible { outline: none; }
+.tc-day, .tc-sub, .tc-label, .tc-foot, .tc-empty {
+  text-anchor: middle; direction: rtl; fill: var(--txt);
+}
+.tc-day { font-size: 12.5px; font-weight: 800; }
+.tc-sub { font-size: 7.4px; font-weight: 500; opacity: .8; }
+.tc-foot { font-size: 7.2px; font-weight: 600; opacity: .85; }
+.tc-empty { font-size: 7.6px; font-weight: 500; opacity: .6; }
+
+/* מדליון בהיר בשני הנושאים: הסמל מצויר עליו בגוון של העמודה, וזה מה
+   שנותן לכל יום את הצבע שלו גם בלי לקרוא את הכותרת */
+.tc-disc { fill: #fffaf0; stroke: var(--tc-ink); stroke-width: 1.3; }
+.tc-g { stroke: var(--tc-ink); stroke-width: 1.75; }
+.tc-label {
+  /* font-size ולא הקיצור font: עם inherit בתור משפחה הקיצור כולו נפסל,
+     והטקסט חוזר ל-16 פיקסלים */
+  font-size: 8.3px; font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--tc-bg); stroke-width: 2.6px; stroke-linejoin: round;
+}
+.tc-stop:hover .tc-disc { stroke-width: 2.2; }
+.tc-stop:focus-visible .tc-disc,
+.tc-stop.is-on .tc-disc { stroke: var(--txt); stroke-width: 2.4; }
+.tc-stop.is-done .tc-disc,
+.tc-stop.is-done .tc-g { opacity: .55; }
+.tc-stop.is-now .tc-disc { stroke: var(--gold); stroke-width: 2.4; }
+.tc-stop .sc-ok path { stroke-width: 1.5; }
+
+/* מצב: יום שחלף נסוג, והיום הנוכחי ממוסגר */
+.tc-col.is-past { opacity: .66; }
+.tc-now { fill: none; stroke: var(--gold); stroke-width: 2; }
+
+.tc-river {
+  fill: none; stroke: var(--sky); stroke-width: 2; stroke-linecap: round;
+  opacity: .8;
+}
+.tc-boat path { fill: none; stroke: var(--txt-dim); stroke-width: 1.2; stroke-linejoin: round; }
+.tc-boat path:first-child { fill: var(--txt-dim); }
+
+/* ארבעת הדברים שרוצים לראות על יום בלי לפתוח אותו */
+.ov-day__chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.ov-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  max-width: 100%; padding: 1px 7px;
+  background: var(--ink-800); border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: .68rem; color: var(--txt-dim);
+}
+[data-theme="light"] .ov-chip { background: #f2f5fa; }
+.ov-chip[hidden] { display: none; }
+.ov-chip b { font-weight: 400; line-height: 1; }
+.ov-chip i {
+  font-style: normal; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* טמפרטורה היא ביטוי LTR: בלי זה מעלות שליליות מוצגות הפוך */
+.ov-chip[data-jwx] { direction: ltr; unicode-bidi: isolate; }
+
+/* ---------- הנקודה שנבחרה ---------- */
+
+.overview__hint {
+  margin: 9px 0 0;
+  font-size: .78rem; color: var(--txt-mute);
+}
+.overview__hint[hidden] { display: none; }
+
+/* ---------- המלווה בשטח ---------- */
+
+/*
+ * דמות קטנה בפינה, שמופיעה רק כשיש לה מה לומר.
+ *
+ * היא יושבת בצד הנגדי לכפתורים הצפים — הם בקצה ההתחלתי של שורה RTL
+ * (השמאלי), והיא בקצה הסופי (הימני). לא רק כדי לא להתנגש: כפתור הוא
+ * כלי שלוחצים עליו כשרוצים, ודמות היא מישהו שפונה אליך. שני דברים
+ * שונים לא צריכים לשבת באותה ערימה.
+ */
+.guide {
+  position: fixed;
+  inset-block-end: calc(18px + env(safe-area-inset-bottom));
+  inset-inline-start: 14px;
+  z-index: 907;
+  display: flex; align-items: flex-end; gap: 8px;
+  max-inline-size: calc(100vw - 28px);
+}
+.guide[hidden] { display: none; }
+
+/*
+ * כפתור "חבר" יושב באותה פינה, ולכן הדמות עולה מעליו.
+ *
+ * וכשהחלונית פתוחה היא נסוגה: זה אותו חבר/ה. בועה שמדברת מעל חלונית
+ * פתוחה, באותה פינה, היא אותו קול פעמיים.
+ */
+body:has(#buddyBtn:not([hidden])) .guide {
+  inset-block-end: calc(76px + env(safe-area-inset-bottom));
+}
+body:has(#nowBox.is-open) .guide { opacity: 0; pointer-events: none; }
+
+/* ---------- הדמות ---------- */
+
+.guide__who {
+  position: relative;
+  flex: 0 0 auto;
+  inline-size: 44px; block-size: 44px;
+  display: grid; place-items: center;
+  padding: 0;
+  background: var(--ink-800);
+  border: 1px solid var(--moss);
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: 0 10px 24px -8px rgba(0, 0, 0, .7);
+  transition: inline-size .22s, block-size .22s, transform .22s;
+}
+[data-theme="light"] .guide__who { background: #fff; }
+
+.guide__fig {
+  inline-size: 26px; block-size: 26px;
+  fill: none; stroke: var(--moss);
+  stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+  transition: inline-size .22s, block-size .22s;
+}
+
+/* גדלה טיפה כשהיא מדברת — וזו הסיבה היחידה שהיא גדלה */
+.guide.is-talking .guide__who { inline-size: 52px; block-size: 52px; }
+.guide.is-talking .guide__fig { inline-size: 31px; block-size: 31px; }
+
+/* הנקודה אומרת "יש לי משהו" כשהבועה סגורה */
+.guide__dot {
+  position: absolute; inset-block-start: 1px; inset-inline-start: 1px;
+  inline-size: 10px; block-size: 10px;
+  background: var(--gold);
+  border: 2px solid var(--ink-900);
+  border-radius: 50%;
+}
+[data-theme="light"] .guide__dot { border-color: #fff; }
+
+/*
+ * ההופעה היא שתי פעימות ואז שקט.
+ *
+ * אלמנט שמופיע בפינה בלי תנועה נבלע בשאר המסך; אלמנט שזז נתפס בזווית
+ * העין גם כשמסתכלים על הרחוב. תנועה שלא נגמרת היא כבר הסחה ולא הודעה,
+ * ולכן שתי פעימות בלבד.
+ */
+.guide.is-enter .guide__who { animation: guideHop .62s ease-in-out 2; }
+@keyframes guideHop {
+  0%, 100% { transform: translateY(0) scale(1); }
+  35%      { transform: translateY(-7px) scale(1.07); }
+  70%      { transform: translateY(0) scale(.98); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .guide.is-enter .guide__who { animation: none; }
+  .guide__who, .guide__fig, .guide__bubble { transition: none; }
+}
+
+/* ---------- הבועה ---------- */
+
+/* נפתחת **מתוך** הדמות: נקודת המוצא של ההגדלה היא הפינה שנוגעת בה */
+.guide__bubble {
+  position: relative;
+  flex: 1 1 auto; min-inline-size: 0;
+  inline-size: min(272px, calc(100vw - 92px));
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 11px 12px 12px;
+  background: var(--ink-850);
+  border: 1px solid color-mix(in srgb, var(--moss) 45%, var(--line-strong));
+  /* הפינה החדה היא זו שנוגעת בדמות: בדף RTL הדמות מימין לבועה */
+  border-radius: var(--radius) var(--radius) 7px var(--radius);
+  box-shadow: 0 16px 36px -14px rgba(0, 0, 0, .8);
+  /* ההגדלה יוצאת מהפינה הזו, ולכן נראה שהבועה נפתחה מתוך הדמות */
+  transform-origin: 100% 100%;
+  animation: guideSay .2s ease;
+}
+
+/*
+ * הזנב שמחבר את הבועה לדמות.
+ *
+ * מאפיינים פיזיים ולא לוגיים בכוונה: הדף כולו RTL, והסיבוב של 45°
+ * אינו מודע לכיוון ממילא — המרה לוגית כאן הייתה מסתירה את העובדה
+ * שהריבוע מופנה ימינה ולא מוסיפה דבר.
+ */
+.guide__bubble::after {
+  content: "";
+  position: absolute;
+  bottom: 14px; right: -7px;
+  width: 12px; height: 12px;
+  background: inherit;
+  border-top: 1px solid color-mix(in srgb, var(--moss) 45%, var(--line-strong));
+  border-right: 1px solid color-mix(in srgb, var(--moss) 45%, var(--line-strong));
+  border-radius: 0 3px 0 0;
+  transform: rotate(45deg);
+}
+[data-theme="light"] .guide__bubble {
+  background: #fff;
+  box-shadow: 0 16px 32px -16px rgba(20, 30, 45, .5);
+}
+@keyframes guideSay {
+  from { opacity: 0; transform: scale(.72) translateY(6px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.guide__x {
+  position: absolute; inset-block-start: 5px; inset-inline-end: 5px;
+  inline-size: 24px; block-size: 24px;
+  display: grid; place-items: center;
+  padding: 0;
+  background: transparent; border: 0; border-radius: 7px;
+  color: var(--txt-mute); font: inherit; font-size: .82rem; line-height: 1;
+  cursor: pointer;
+}
+.guide__x:hover { background: var(--ink-700); color: var(--txt); }
+
+.guide__ttl { padding-inline-end: 24px; font-size: .86rem; color: var(--moss); }
+.guide__txt { margin: 0; font-size: .81rem; line-height: 1.5; color: var(--txt-dim); }
+
+/* ---------- הדירוג ---------- */
+
+.guide__stars { display: flex; gap: 2px; justify-content: center; margin-top: 2px; }
+.guide__star {
+  padding: 2px 4px;
+  background: transparent; border: 0;
+  color: var(--line-strong); font-size: 1.4rem; line-height: 1;
+  cursor: pointer;
+  transition: color .12s, transform .12s;
+}
+.guide__star.is-on { color: var(--gold); }
+.guide__star:hover { transform: scale(1.14); }
+
+.guide__hint {
+  margin: 0; text-align: center;
+  font-size: .72rem; color: var(--txt-mute); min-block-size: 1em;
+}
+
+.guide__note {
+  inline-size: 100%; min-inline-size: 0;
+  padding: 6px 9px;
+  background: var(--ink-900); border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--txt); font: inherit; font-size: .78rem;
+}
+[data-theme="light"] .guide__note { background: #f6f8fc; }
+.guide__note:focus { outline: none; border-color: var(--moss); }
+
+.guide__acts { display: flex; gap: 6px; justify-content: flex-end; margin-top: 2px; }
+.guide__acts .btn { flex: 0 1 auto; white-space: nowrap; }
+.guide__was { margin: 0; font-size: .72rem; color: var(--txt-mute); }
+
+/* ---------- הדירוג בחלון התחנה ---------- */
+
+.pop__rate {
+  margin: 0;
+  font-size: .78rem; color: var(--txt-dim);
+}
+.pop__rate b { color: var(--gold); font-weight: 400; letter-spacing: 1px; }
+/* הכוכבים הריקים הם אותם כוכבים בצבע הרקע — כך הרוחב קבוע בכל דירוג */
+.pop__rate i { color: var(--line-strong); font-style: normal; }
+
+/* ---------- חלון התחנה ---------- */
+
+/* חלון קטן שנפתח צמוד לסמל שנלחץ. קודם נפתח כאן כרטיס מתחת לתרשים,
+   והוא היה רחוק: בתרשים של שמונה תחנות הסמל והכרטיס לא היו על המסך
+   יחד. החלון יושב ב-position:fixed, ו-app.js ממקם אותו. */
+
+/* הגוון של סוג העצירה — אותו גוון של טבעת המדליון שנלחץ */
+.pop--moss    { --ov-tone: var(--moss); }
+.pop--heather { --ov-tone: var(--heather); }
+.pop--rose    { --ov-tone: var(--rose); }
+.pop--gold    { --ov-tone: var(--gold); }
+.pop--sky     { --ov-tone: var(--sky); }
+.pop--mute    { --ov-tone: var(--ink-700); }
+
+.pop {
+  /* ברירת המחדל יושבת ב-var() ולא כהצהרה נפרדת: הצהרה כאן הייתה
+     מנצחת את .pop--moss, שספציפיותו זהה והוא מוגדר קודם בקובץ. */
+  position: fixed; z-index: 70;
+  inline-size: min(300px, calc(100vw - 20px));
+  display: flex; flex-direction: column; gap: 7px;
+  padding: 11px 12px 12px;
+  background: color-mix(in srgb, var(--ov-tone, var(--ink-700)) 14%, var(--ink-850));
+  border: 1px solid color-mix(in srgb, var(--ov-tone, var(--ink-700)) 50%, var(--line));
+  border-inline-start: 3px solid var(--ov-tone, var(--line-strong));
+  border-radius: var(--radius);
+  box-shadow: 0 14px 34px -12px rgba(0, 0, 0, .75), 0 2px 6px rgba(0, 0, 0, .3);
+}
+[data-theme="light"] .pop {
+  background: color-mix(in srgb, var(--ov-tone, #fff) 10%, #fff);
+  box-shadow: 0 14px 30px -14px rgba(20, 30, 45, .45), 0 2px 6px rgba(20, 30, 45, .14);
+}
+.pop[hidden] { display: none; }
+
+/* ה-X יושב בפינה הפותחת של שורה RTL — השמאלית */
+.pop__x {
+  position: absolute; inset-block-start: 6px; inset-inline-start: 6px;
+  inline-size: 26px; block-size: 26px;
+  display: grid; place-items: center;
+  padding: 0;
+  background: transparent; border: 0; border-radius: 7px;
+  color: var(--txt-mute); font: inherit; font-size: .9rem; line-height: 1;
+  cursor: pointer;
+}
+.pop__x:hover { background: var(--ink-700); color: var(--txt); }
+[data-theme="light"] .pop__x:hover { background: #eef2f8; }
+
+.pop__head { display: flex; align-items: center; gap: 10px; padding-inline-start: 26px; }
+.pop__art {
+  flex: 0 0 auto;
+  inline-size: 38px; block-size: 38px;
+  display: grid; place-items: center;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--ov-tone, var(--ink-700)) 28%, var(--ink-800));
+  border: 1px solid color-mix(in srgb, var(--ov-tone, var(--ink-700)) 45%, var(--line));
+  border-radius: 10px;
+}
+.pop__art img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+.pop__art svg {
+  inline-size: 23px; block-size: 23px;
+  fill: none; stroke: var(--txt);
+  stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+}
+
+.pop__ttl { flex: 1; min-inline-size: 0; display: flex; flex-direction: column; gap: 1px; }
+.pop__ttl b { font-size: .92rem; line-height: 1.25; }
+.pop__ttl small { font-size: .71rem; color: var(--txt-mute); }
+
+.pop__txt {
+  margin: 0;
+  font-size: .81rem; line-height: 1.5; color: var(--txt-dim);
+}
+/* "היינו שם" — אותו מצב של ה-✓ במסלול היומי, ולא דגל נוסף */
+.pop__been {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 9px;
+  background: var(--ink-800);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  font-size: .79rem; color: var(--txt-dim);
+  cursor: pointer;
+  user-select: none;
+}
+[data-theme="light"] .pop__been { background: #f2f5fa; }
+.pop__been.is-on {
+  background: color-mix(in srgb, var(--moss) 16%, var(--ink-800));
+  border-color: color-mix(in srgb, var(--moss) 55%, var(--line));
+  color: var(--txt);
+}
+.pop__been input {
+  inline-size: 17px; block-size: 17px;
+  margin: 0;
+  accent-color: var(--moss);
+  cursor: pointer;
+}
+
+.pop__acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+
+
+/* בטלפון השם אינו נכנס לעמודה צרה, ולכן נשארים האייקונים — השם המלא
+   מגיע בהקשה, בשורה שמתחת לרצועה */
+@media (max-width: 760px) {
+  /* כל ימי הטווח חייבים להיכנס למסך בלי גלילה לרוחב — זה כל מה שהרצועה
+     נועדה לתת, וגלילה הורסת אותה */
+  .overview__track { gap: 5px; }
+  /* העמודה נמדדת לפי התוכן הצר ביותר שלה, ולכן שורת הכותרת והתחתית
+     חייבות להיות ניתנות לקיצוץ — אחרת טווח השעות לבדו מרחיב את כולן */
+  .ov-day__head, .ov-day__foot { min-width: 0; }
+  .ov-day__head b,
+  .ov-day__head span,
+  .ov-day__foot span {
+    max-width: 100%;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .ov-day__head { padding: 4px 3px; }
+  .ov-day__head span { font-size: .62rem; }
+
+  .ov-day__foot { font-size: .62rem; flex-direction: column; gap: 1px; align-items: flex-start; }
+}
+
+/* ---------- הרצועה בתוך מבט העל ---------- */
+
+.overview { margin: 0 0 1.1rem; }
+
+/* הכותרת של היום — הפרופיל שלו, מעל הבר */
+.ov-day__profile {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 2px;
+  font-size: .74rem !important; font-weight: 600;
+  color: var(--txt-dim) !important; line-height: 1.3;
+}
+
 /* =====================================================================
    מסמכי הטיול — צירוף לעוזר, שאלות הבהרה, והתצוגה בכרטיס היום
 
