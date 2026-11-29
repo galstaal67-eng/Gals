@@ -55,18 +55,78 @@ const BoardingPass = (() => {
   }
 
   /**
-   * מצרף כל מסמך מסוג "כרטיס עלייה" לרגל הטיסה ולנוסע שלו.
-   * רגל שאין לה מסמך מופיעה גם היא — עם מקום ריק במקום הברקוד, כי
-   * עדיף להראות את הטיסה ולהסביר מה חסר מאשר לא להראות כלום.
+   * סוגי המסמכים שמקומם כאן.
+   *
+   * ‎boarding הוא כרטיס העלייה עצמו, אבל ticket ו-flight — כרטיס הטיסה
+   * שנקנה מראש — הם מה שרוב האנשים מעלים, ומי שלוחץ "כרטיס עלייה"
+   * מצפה לראות גם אותם. לסנן אותם החוצה פירושו לומר "אין כאן כרטיס"
+   * למי שהעלה כרטיס.
    */
-  function build(trip, docs) {
-    const f = trip.flights || {};
-    const out = [];
+  const FLIGHT_KINDS = new Set(["boarding", "ticket", "flight"]);
 
-    ["out", "back"].forEach((key) => {
+  /** האם הטקסט מזכיר את מספר הטיסה של הרגל הזו */
+  function mentionsFlight(text, leg) {
+    const no = String(leg?.flightNo || "").replace(/\s+/g, "").toUpperCase();
+    if (no.length < 3) return false;
+    return String(text).replace(/\s+/g, "").toUpperCase().includes(no);
+  }
+
+  /**
+   * לאיזו רגל שייך המסמך.
+   *
+   * לשונית הטיסות כותבת ‎leg במפורש, אבל מסמך שהעוזר קרא — או כרטיס
+   * שהועלה בלי סיווג — מגיע בלי. במקרה כזה מנחשים: מספר הטיסה שבכותרת
+   * הוא הסימן החזק ביותר, ואחריו היום שאליו המסמך שויך.
+   *
+   * ‎null פירושו "לא ידוע", והמתקשר מחליט מה לעשות עם זה.
+   */
+  function legOfDoc(doc, trip, f) {
+    if (doc.leg === "out" || doc.leg === "back") return doc.leg;
+
+    const text = `${doc.title || ""} ${doc.name || ""} ${doc.note || ""}`;
+    for (const k of ["out", "back"]) {
+      if (f[k] && mentionsFlight(text, f[k])) return k;
+    }
+
+    const day = (trip.days || []).find((d) => d.n === Number(doc.dayN));
+    if (day?.date) {
+      for (const k of ["out", "back"]) if (f[k]?.date === day.date) return k;
+    }
+    return null;
+  }
+
+  /**
+   * מצרף כל מסמך טיסה לרגל ולנוסע שלו.
+   *
+   * רגל שאין לה מסמך מופיעה גם היא — עם מקום ריק במקום הברקוד, כי עדיף
+   * להראות את הטיסה ולהסביר מה חסר מאשר לא להראות כלום.
+   *
+   * מסמך שלא הצלחנו לשייך לרגל **אינו נעלם**: הוא נתלה ברגל שממנה נפתח
+   * החלון. מסמך שהמשתמש העלה בעצמו וראה אותו נספר ב"3 מסמכים" חייב
+   * להיות נגיש מכאן, גם אם הסיווג שלו חסר.
+   */
+  function build(trip, docs, prefer) {
+    const f = trip.flights || {};
+    const keys = ["out", "back"].filter((k) => f[k]);
+    if (!keys.length) return [];
+
+    const fallback = keys.includes(prefer) ? prefer : keys[0];
+    const byLeg = { out: [], back: [] };
+
+    docs
+      .filter((d) => FLIGHT_KINDS.has(d.kind))
+      .forEach((d) => {
+        const k = legOfDoc(d, trip, f);
+        byLeg[keys.includes(k) ? k : fallback].push(d);
+      });
+
+    // כרטיס העלייה הוא מה שמראים בשער, ולכן הוא ראשון
+    const rank = (d) => (d.kind === "boarding" ? 0 : 1);
+
+    const out = [];
+    keys.forEach((key) => {
       const leg = f[key];
-      if (!leg) return;
-      const mine = docs.filter((d) => d.leg === key && d.kind === "boarding");
+      const mine = byLeg[key].slice().sort((a, b) => rank(a) - rank(b));
 
       if (!mine.length) {
         out.push({ key, leg, f, doc: null, who: "" });
@@ -213,10 +273,11 @@ const BoardingPass = (() => {
                <a class="btn btn--sm" href="${url || "#"}" target="_blank" rel="noopener"
                   data-pass-open>הקובץ המקורי</a>
              </div>
-             <p class="pass__src">הברקוד הוא המקור מחברת התעופה: ${esc(doc.title || doc.name)}</p>`
+             <p class="pass__src">${esc(TripDocs.label(doc.kind))}: ${esc(doc.title || doc.name)}</p>`
           : `<div class="pass__actions">
                <button class="btn btn--sm btn--primary" data-pass-mail>📬 חיפוש במייל</button>
                <button class="btn btn--sm" data-pass-upload>📎 מעבר ללשונית הטיסות</button>
+               <button class="btn btn--sm" data-pass-docs>📂 כל מסמכי הטיול</button>
              </div>`}
       </div>`;
   }
@@ -225,7 +286,8 @@ const BoardingPass = (() => {
     if (cards.length < 2) return "";
     const dots = cards
       .map((c, i) => {
-        const label = `${LEG[c.key] || ""}${c.who ? " · " + c.who : ""}`;
+        const kind = c.doc && c.doc.kind !== "boarding" ? " · " + TripDocs.label(c.doc.kind) : "";
+        const label = `${LEG[c.key] || ""}${c.who ? " · " + c.who : ""}${kind}`;
         return `<button class="pass__tab ${i === at ? "is-on" : ""}" data-pass-go="${i}">${esc(label)}</button>`;
       })
       .join("");
@@ -427,7 +489,7 @@ const BoardingPass = (() => {
   async function open(opts = {}) {
     const trip = host.getTrip();
     const docs = TripDocs.available() ? await TripDocs.list(trip.id) : [];
-    cards = build(trip, docs);
+    cards = build(trip, docs, opts.leg);
 
     at = 0;
     if (opts.docId) {
@@ -455,6 +517,11 @@ const BoardingPass = (() => {
       const z = e.target.closest("[data-pass-zoom]");
       if (z) { stepZoom(Number(z.dataset.passZoom)); return; }
       if (e.target.closest("[data-pass-mail]")) { close(); MailImport.open(); return; }
+      if (e.target.closest("[data-pass-docs]")) {
+        close();
+        document.getElementById("tab-docs")?.click();
+        return;
+      }
       if (e.target.closest("[data-pass-upload]")) {
         close();
         document.getElementById("tab-flights")?.click();
