@@ -40,7 +40,9 @@ export default async (req: Request) => {
 
   try {
     const db = getDatabase();
-    await db`
+    /* ‎db.sql ולא db: ‎getDatabase מחזיר אובייקט שהתבנית יושבת עליו,
+       וקריאה ישירה אליו נכשלת ב-"db is not a function" בזמן ריצה בלבד. */
+    await db.sql`
       INSERT INTO feedback (id, trip_id, rating, body, trip_score)
       VALUES (${newId()}, ${tripId}, ${rating}, ${body}, ${tripScore})
     `;
