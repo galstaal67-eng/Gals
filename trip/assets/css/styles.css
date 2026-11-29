@@ -5075,3 +5075,15 @@ button.rt__next:hover { background: rgba(127, 127, 127, 0.08); }
 }
 .pp__wa-form input:focus { outline: none; border-color: var(--moss); }
 .pp__wa { margin-top: 9px; }
+
+/* ======================================== תזכורת יומית ============== */
+/* ברירת המחדל פתוחה, ולכן המתג חייב להיות גלוי ולא חבוי בתפריט:
+   ברירת מחדל שאי אפשר לכבות אינה ברירת מחדל אלא כפייה. */
+
+.push-row {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+}
+.push-row__txt { flex: 1 1 200px; min-inline-size: 0; display: flex; flex-direction: column; gap: 2px; }
+.push-row__txt b { font-size: .95rem; }
+.push-row__txt span { font-size: .82rem; line-height: 1.5; color: var(--txt-dim); }
+.push-row .btn { flex: 0 0 auto; }

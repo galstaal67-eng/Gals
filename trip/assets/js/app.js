@@ -150,6 +150,7 @@
     if (tabEl.id === "tab-map" && map) setTimeout(() => map.invalidateSize(), 60);
     // השיחה נטענת בכניסה ללשונית, ולא ברקע: סקירה של לשונית סגורה היא
     // בקשות רשת שאיש אינו רואה את תוצאתן
+    if (tabEl.id === "tab-info") renderPushRow();
     if (tabEl.id === "tab-chat" && typeof TripChat !== "undefined") {
       TripChat.open();
       const wa = waGroupOf(TRIP);
@@ -709,8 +710,10 @@
         status: out?.flightNo,
         /* היום שההודעה מדברת עליו — בלחיצה אחת רואים אותו במלואו */
         peek: msg?.dayN || null,
-        /* ההרשמה מוצעת כאן ולא בטעינה: זה הרגע שבו היא מובנת מאליה */
-        bell: !pushOn(),
+        /* ההרשמה מוצעת כאן ולא בטעינה: זה הרגע שבו היא מובנת מאליה.
+           וכשהיא כבר פועלת — אותו מקום מציע לכבות אותה. */
+        bell: !pushOn() && pushState() !== "blocked" && pushState() !== "unsupported",
+        bellOff: pushOn(),
         next: out?.date
           ? "ביום הטיסה אלווה אתכם מהבית ועד המלון — מתי לצאת, מתי לעלות, ואיך מגיעים"
           : "",
@@ -1485,6 +1488,8 @@
              title="הפירוט המלא של היום הזה">📅 לראות את יום ${card.peek}</button>` : ""}
         ${card.bell ? `<button class="btn btn--sm" data-push-on
              title="תזכורת כל יום בשבוע שלפני היציאה, גם כשהאפליקציה סגורה">🔔 תזכורת יומית</button>` : ""}
+        ${card.bellOff ? `<button class="btn btn--sm" data-push-off
+             title="התזכורת היומית מופעלת">🔕 ביטול התזכורת</button>` : ""}
         ${card.status ? `<a class="btn btn--sm" target="_blank" rel="noopener"
              title="סטטוס הטיסה, עיכובים ושער — נפתח בחיפוש"
              href="${esc(statusLink(card.status))}">🔄 סטטוס</a>` : ""}
@@ -5043,14 +5048,43 @@ ${[marks, line].filter(Boolean).join("\n")}
    * דפדפן שמציג בקשת הרשאה בטעינה הוא דפדפן שנסגר. הכפתור יושב על
    * הקוביה של הספירה לאחור, כלומר בדיוק ברגע שבו הבקשה מובנת מאליה.
    */
-  const PUSH_KEY = "push:on";
+  /*
+   * ── ברירת המחדל היא "כן" ──
+   * אבל "כן" כאן הוא **כוונה**, לא מצב. אי אפשר לרשום מכשיר להתראות
+   * בלי שהמשתמש אישר בדפדפן, וזו מגבלה של הדפדפן ולא החלטת עיצוב.
+   * לכן מה שנשמר הוא ההעדפה, והמימוש שלה קורה בכל רגע שבו הוא אפשרי:
+   *
+   *   • ההרשאה כבר ניתנה → המכשיר נרשם **מעצמו**, בלי לחיצה.
+   *   • ההרשאה עוד לא נשאלה → נשאלת ברגע של מגע אמיתי (סיום האשף,
+   *     או הרישום בכניסה דרך קישור). דפדפן חוסם בקשת הרשאה שצצה
+   *     בטעינה, ובצדק.
+   *   • ההרשאה נדחתה → אין מה לעשות, והמסך אומר את זה במקום לשתוק.
+   *
+   * ומי שמכבה — ההעדפה נשמרת "off" והמנוי נמחק מהשרת. ברירת מחדל
+   * פתוחה בלי מתג כיבוי גלוי היא חוצפה.
+   */
+  const PUSH_PREF = "push:pref";
+
+  const pushPref = () => (localStorage.getItem(PUSH_PREF) === "off" ? "off" : "on");
+  const setPushPref = (v) => {
+    try { localStorage.setItem(PUSH_PREF, v); } catch { /* אחסון חסום */ }
+  };
 
   const pushReady = () =>
     "serviceWorker" in navigator && "PushManager" in window && window.Notification;
 
-  const pushOn = () =>
-    pushReady() && Notification.permission === "granted" &&
-    localStorage.getItem(PUSH_KEY) === "1";
+  /** האם המכשיר הזה רשום בפועל — מתעדכן ב-syncPush */
+  let pushSub = false;
+  const pushOn = () => pushSub && pushPref() === "on";
+
+  /** מה להציג למשתמש: למה זה כבוי, אם זה כבוי */
+  function pushState() {
+    if (!pushReady()) return "unsupported";
+    if (Notification.permission === "denied") return "blocked";
+    if (pushPref() === "off") return "off";
+    if (pushSub) return "on";
+    return Notification.permission === "granted" ? "pending" : "ask";
+  }
 
   /** base64url → Uint8Array, כפי ש-PushManager דורש */
   function keyBytes(b64) {
@@ -5059,12 +5093,12 @@ ${[marks, line].filter(Boolean).join("\n")}
     return Uint8Array.from(raw, (c) => c.charCodeAt(0));
   }
 
-  async function enablePush() {
-    if (!pushReady()) return toast("הדפדפן הזה אינו תומך בהתראות.");
 
-    const perm = await Notification.requestPermission();
-    if (perm !== "granted") return toast("בלי הרשאה אי אפשר לשלוח תזכורת.");
-
+  /**
+   * רושם את המכשיר, בהנחה שההרשאה כבר קיימת.
+   * ‎quiet — הרשמה שנולדה מעצמה ואינה מודיעה על עצמה.
+   */
+  async function subscribePush({ quiet = false } = {}) {
     try {
       const reg = await navigator.serviceWorker.ready;
       const res = await fetch("/api/push");
@@ -5092,12 +5126,103 @@ ${[marks, line].filter(Boolean).join("\n")}
         throw new Error(body?.error || "ההרשמה נכשלה");
       }
 
-      localStorage.setItem(PUSH_KEY, "1");
-      toast("מעכשיו תקבלו תזכורת כל יום בשבוע שלפני היציאה.");
+      pushSub = true;
+      setPushPref("on");
+      if (!quiet) toast("מעכשיו תקבלו תזכורת כל יום בשבוע שלפני היציאה.");
       renderNow();
+      renderPushRow();
+      return true;
     } catch (err) {
-      toast(err.message || "ההרשמה להתראות נכשלה.");
+      if (!quiet) toast(err.message || "ההרשמה להתראות נכשלה.");
+      return false;
     }
+  }
+
+  /**
+   * מימוש ההעדפה. נקראת בטעינה ובכל כניסה לטיול.
+   *
+   * אינה מבקשת הרשאה לעולם — רק משלימה הרשמה כשההרשאה כבר קיימת.
+   * בקשת הרשאה שצצה בטעינה היא בקשה שנדחית.
+   */
+  async function syncPush() {
+    if (!pushReady()) return;
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      pushSub = Boolean(await reg.pushManager.getSubscription());
+    } catch { pushSub = false; }
+
+    if (pushPref() === "on" && !pushSub && Notification.permission === "granted") {
+      await subscribePush({ quiet: true });
+    }
+    renderPushRow();
+  }
+
+  /**
+   * מבקשת הרשאה ואז נרשמת. חייבת לרוץ מתוך מגע של המשתמש.
+   * ‎soft — ניסיון שנולד מעצמו (סיום אשף, רישום בכניסה): אם ההרשאה
+   * נדחית, לא נאמר כלום. מי שלחץ בעצמו כן מקבל תשובה.
+   */
+  async function askPush({ soft = false } = {}) {
+    if (!pushReady()) { if (!soft) toast("הדפדפן הזה אינו תומך בהתראות."); return false; }
+    if (Notification.permission === "denied") {
+      if (!soft) toast("הדפדפן חוסם התראות לאתר הזה. אפשר לשנות זאת בהגדרות האתר.");
+      return false;
+    }
+    if (Notification.permission !== "granted") {
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") {
+        if (!soft) toast("בלי הרשאה אי אפשר לשלוח תזכורת.");
+        renderPushRow();
+        return false;
+      }
+    }
+    return subscribePush({ quiet: soft });
+  }
+
+  /** כיבוי: ההעדפה נשמרת, והמנוי נמחק מהשרת */
+  async function disablePush() {
+    setPushPref("off");
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) {
+        await fetch(
+          `/api/push?trip=${encodeURIComponent(TripStore.activeId())}` +
+            `&endpoint=${encodeURIComponent(sub.endpoint)}`,
+          { method: "DELETE", headers: TripMe.headers() }
+        ).catch(() => {});
+        await sub.unsubscribe();
+      }
+    } catch { /* אין מנוי — אין מה לבטל */ }
+    pushSub = false;
+    toast("התזכורת היומית כובתה.");
+    renderNow();
+    renderPushRow();
+  }
+
+  /** שורת המצב בלשונית המידע */
+  function renderPushRow() {
+    const box = $("#pushRow");
+    if (!box) return;
+    const st = pushState();
+    const TXT = {
+      on: ["✅ תזכורת יומית מופעלת", "תקבלו הודעה כל יום בשבוע שלפני היציאה, גם כשהאפליקציה סגורה."],
+      off: ["🔕 תזכורת יומית כבויה", "לא יישלחו התראות לפני הטיול."],
+      ask: ["🔔 תזכורת יומית", "נשארה הרשאה אחת: הדפדפן ישאל, וזה חד-פעמי."],
+      pending: ["🔔 תזכורת יומית", "ההרשאה קיימת — נרשמים."],
+      blocked: ["🚫 הדפדפן חוסם התראות", "האתר הזה חסום בהגדרות הדפדפן. אפשר לשנות בהגדרות האתר."],
+      unsupported: ["הדפדפן אינו תומך", "התראות כשהאפליקציה סגורה אינן זמינות בדפדפן הזה."],
+    }[st];
+
+    box.innerHTML = `
+      <div class="push-row">
+        <div class="push-row__txt"><b>${esc(TXT[0])}</b><span>${esc(TXT[1])}</span></div>
+        ${st === "on"
+          ? '<button type="button" class="btn btn--sm" data-push-off>כיבוי</button>'
+          : st === "blocked" || st === "unsupported"
+          ? ""
+          : '<button type="button" class="btn btn--sm btn--primary" data-push-ask>הפעלה</button>'}
+      </div>`;
   }
 
   /* לחיצה על ההתראה פותחת את היום שהיא דיברה עליו */
@@ -5635,6 +5760,8 @@ ${[marks, line].filter(Boolean).join("\n")}
         email: f.querySelector("[data-jn-mail]").value.trim(),
         phone: f.querySelector("[data-jn-phone]").value.trim(),
       });
+      /* אותו רגע מגע, בצד של מי שהוזמן */
+      await askPush({ soft: true });
       closeJoin();
       location.reload();           // כניסה נקייה, עם השמות כבר במקום
     } catch (err) {
@@ -5826,6 +5953,11 @@ ${[marks, line].filter(Boolean).join("\n")}
 
   $("#costBuild")?.addEventListener("click", () => refreshCosts());
 
+  $("#pushRow")?.addEventListener("click", (e) => {
+    if (e.target.closest("[data-push-ask]")) return askPush();
+    if (e.target.closest("[data-push-off]")) return disablePush();
+  });
+
   $("#tripsList").addEventListener("click", (e) => {
     const who = e.target.closest("[data-people]");
     if (who) { openPeople(who.dataset.people); return; }
@@ -6007,6 +6139,11 @@ ${[marks, line].filter(Boolean).join("\n")}
         /* הטיול נולד עם שלד עלויות ריק; האומדן הראשון נבנה כאן,
            ברקע, ואינו מעכב את הכניסה לטיול */
         refreshCosts({ quiet: true });
+
+        /* ההעדפה פתוחה כברירת מחדל, וזה רגע של מגע אמיתי — כלומר
+           הרגע היחיד שבו מותר לבקש את ההרשאה. דחייה אינה מייצרת
+           הודעה: מי שלא רצה, לא רצה. */
+        askPush({ soft: true });
 
         /* הוזמנו חבורות באשף: יוצרים אותן ועוצרים במסך המשתתפים, כי
            הצעד הבא הוא לשלוח להן את הקישור */
@@ -6324,6 +6461,7 @@ ${[marks, line].filter(Boolean).join("\n")}
      */
     if (joined) openJoin(joined);
 
+    syncPush();          // ההעדפה פתוחה כברירת מחדל; כאן היא מתממשת
     if (typeof TripAbout !== "undefined") TripAbout.init();
     if (typeof TripChat !== "undefined") {
       TripChat.init({
@@ -6369,7 +6507,8 @@ ${[marks, line].filter(Boolean).join("\n")}
         "[data-pass-leg],[data-add-exp],[data-food-near],[data-now-settings],a[href]"
       )) closeBuddy();
 
-      if (e.target.closest("[data-push-on]")) return enablePush();
+      if (e.target.closest("[data-push-on]")) return askPush();
+      if (e.target.closest("[data-push-off]")) return disablePush();
       if (e.target.closest("[data-now-bell]")) return askNotify();
 
       if (e.target.closest("[data-now-settings]")) {
