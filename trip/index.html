@@ -822,6 +822,19 @@
   <span class="fab__text">חירום</span>
 </button>
 
+<!-- דלת הניהול: כל זוג שיש לו את סיסמת הטיול נכנס, ויוצא בלחיצה.
+     ראו openDoor ב-app.js. -->
+<div class="overlay sos" id="doorOverlay" hidden>
+  <div class="overlay__sheet sos__sheet" role="dialog" aria-modal="true"
+       aria-labelledby="doorTitle">
+    <div class="ov-head">
+      <h2 id="doorTitle">🔐 כניסת מנהל</h2>
+      <button class="icon-btn" data-door-close aria-label="סגירה">✕</button>
+    </div>
+    <div class="sos__body" id="doorBody"></div>
+  </div>
+</div>
+
 <div class="overlay sos" id="sosOverlay" hidden>
   <div class="overlay__sheet sos__sheet" role="dialog" aria-modal="true"
        aria-labelledby="sosTitle">

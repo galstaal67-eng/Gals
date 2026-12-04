@@ -7288,6 +7288,285 @@ ${[marks, line].filter(Boolean).join("\n")}
     }
   });
 
+  /**
+   * "האם אני באמת לא המנהל?"
+   *
+   * שואל את השרת ומעדכן את התפקיד המקומי. אם מתברר שהטיול עדיין ללא
+   * בעלים — המכשיר תובע אותו. זו הדרך היחידה לצאת ממצב שבו מי שיצר
+   * את הטיול נעול מחוץ לעריכה שלו, וקודם לכן לא הייתה כזו.
+   */
+  async function whoAmI() {
+    if (!TRIP) return;
+    const btn = $("[data-whoami]");
+    if (btn) { btn.disabled = true; btn.textContent = "בודק…"; }
+
+    const out = await TripMe.refresh(TRIP.id, TRIP);
+
+    renderStage();
+    renderBase();
+    renderTrip();
+
+    if (out.role === "admin") {
+      toast("המכשיר הזה הוא מנהל הטיול. העריכה פתוחה.");
+    } else if (out.changed) {
+      toast(`התפקיד עודכן: ${out.role === "member" ? "משתתף" : "ללא חברות"}.`);
+    } else {
+      toast(
+        "השרת מאשר שהמכשיר הזה אינו מנהל הטיול. " +
+        "מנהל הטיול יכול להעניק לכם ניהול במסך \u2039מי בטיול\u203a שלו."
+      );
+    }
+  }
+
+  /**
+   * "צופים כ…" — מעבר בין הזהויות שהמכשיר מחזיק לטיול הזה.
+   *
+   * ── למה זה קיים ──
+   * מנהל טיול רוצה לראות איך הטיול נראה למשתתף, וזו בקשה סבירה
+   * לגמרי: מה הוא רואה, מה חסום לו, מה כתוב לו בפס המצב. הדרך
+   * היחידה שהייתה לעשות את זה — לפתוח את קישור ההזמנה שלו — דרסה את
+   * מפתח הניהול ולא הייתה ממנה חזרה.
+   *
+   * עכשיו המכשיר מחזיק את שתי הזהויות, וזו השורה שמחליפה ביניהן.
+   * היא מופיעה רק כשיש יותר מאחת — למשתמש רגיל היא אינה קיימת.
+   */
+  function viewAsHTML() {
+    if (typeof TripMe.identities !== "function" || !TRIP) return "";
+    const all = TripMe.identities(TRIP.id);
+    if (all.length < 2) return "";
+
+    const now = all.find((k) => k.active);
+    const others = all.filter((k) => !k.active);
+    const name = (k) =>
+      `${k.label || `חבורה ${k.no}`}${k.role === "admin" ? " · מנהל" : ""}`;
+
+    return `<span class="stage__view">
+        👁️ צופים כ<b>${esc(name(now))}</b>
+        ${others
+          .map(
+            (k) => `<button type="button" class="btn btn--sm" data-view-as="${esc(k.token)}">
+                      ${k.role === "admin" ? "🔑 חזרה לניהול" : `מעבר ל${esc(name(k))}`}
+                    </button>`
+          )
+          .join("")}
+      </span>`;
+  }
+
+  /** שורת המנהל: יציאה ממצב מנהל, וקביעת סיסמה אם עוד אין */
+  function adminHTML() {
+    if (!TRIP || !mayEdit()) return "";
+    return `<span class="stage__view">
+        🔓 אתם ב<b>מצב מנהל</b>
+        <button type="button" class="btn btn--sm" data-door-leave>יציאה ממצב מנהל</button>
+        <button type="button" class="btn btn--sm" data-door-set>🔐 סיסמת הטיול</button>
+      </span>`;
+  }
+
+  /* -------------------------- דלת הניהול -------------------------- */
+
+  /*
+   * ── למה סיסמה ולא אסימון ──
+   * המודל הקודם קשר את הניהול לאסימון של חבורה אחת: מי שפתח את הטיול
+   * היה המנהל, ומי שלא — לא, לנצח. זה נשבר במקרה הסביר ביותר, מנהל
+   * שפתח את קישור ההזמנה של משתתף כדי לראות איך הטיול נראה מהצד שלו:
+   * מפתח הניהול נדרס, השרת מוסר אסימונים רק למנהל, ולא הייתה דרך
+   * חזרה.
+   *
+   * עכשיו כל החבורות שוות, והניהול הוא דלת: מי שיודע את הסיסמה נכנס,
+   * ויוצא ממנה בלחיצה. אין מפתח יחיד שאפשר לאבד.
+   */
+
+  let door = null;     // { mode:"enter"|"set"|"reset", busy, err, info }
+
+  async function openDoor(mode) {
+    door = { mode: mode || "enter", busy: true, err: "", info: null };
+    paintDoor();
+    try {
+      const res = await fetch(`/api/admin?trip=${encodeURIComponent(TRIP.id)}`, {
+        headers: TripMe.headers(),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body?.error || "לא הצלחנו לבדוק את מצב הניהול");
+      door.info = body;
+      /* טיול שעוד אין לו סיסמה — אין מה לבקש, יש מה לקבוע */
+      if (!body.hasPassword && door.mode === "enter") door.mode = "set";
+    } catch (err) {
+      door.err = err.message;
+    }
+    door.busy = false;
+    paintDoor();
+  }
+
+  function closeDoor() { door = null; $("#doorOverlay").hidden = true; }
+
+  function paintDoor() {
+    const box = $("#doorBody");
+    const ov = $("#doorOverlay");
+    if (!box || !ov) return;
+    if (!door) { ov.hidden = true; return; }
+    ov.hidden = false;
+
+    const i = door.info || {};
+    const title = { enter: "🔐 כניסת מנהל", set: "🔐 קביעת סיסמת מנהל",
+                    reset: "🔑 איפוס סיסמת מנהל" }[door.mode];
+    $("#doorTitle").textContent = title;
+
+    if (door.busy && !i.hasPassword && door.mode !== "set") {
+      box.innerHTML = '<p class="sos__hint">בודק…</p>';
+      return;
+    }
+
+    const lock = i.locked
+      ? `<p class="sos__hint is-warn">הדלת נעולה אחרי יותר מדי ניסיונות.
+           אפשר לנסות שוב מאוחר יותר.</p>`
+      : "";
+
+    if (door.mode === "set") {
+      box.innerHTML = `
+        <p class="sos__hint">
+          ${i.hasPassword
+            ? "הסיסמה החדשה תחליף את הקודמת לכל המשתתפים."
+            : "לטיול הזה עוד לא נקבעה סיסמת מנהל, ולכן דלת הניהול פתוחה לכל משתתף. מי שקובע אותה עכשיו סוגר אותה."}
+        </p>
+        <label class="sos__fld">סיסמה חדשה
+          <input type="password" id="doorPass" autocomplete="new-password"
+                 minlength="4" maxlength="64" placeholder="4 תווים לפחות" /></label>
+        <p class="sos__hint">
+          שתפו אותה עם מי שמותר לו לשנות את המסלול — למשל בקבוצת הוואטסאפ
+          של הטיול. כל זוג שיש לו אותה יכול להיכנס.
+        </p>
+        ${door.err ? `<p class="wrap__err">${esc(door.err)}</p>` : ""}
+        <div class="sos__add-acts">
+          <button type="button" class="btn btn--sm" data-door-close>ביטול</button>
+          <button type="button" class="btn btn--sm btn--primary" data-door-go
+                  ${door.busy ? "disabled" : ""}>
+            ${door.busy ? "שומר…" : "שמירה וכניסה"}</button>
+        </div>`;
+      return;
+    }
+
+    if (door.mode === "reset") {
+      box.innerHTML = `
+        <p class="sos__hint">
+          האיפוס נעשה דרך הפרטים של <b>${esc(i.resetWho || "החבורה הראשונה")}</b> —
+          זו שפתחה את הטיול.
+        </p>
+        <p class="sos__hint is-warn">
+          איננו יכולים לשלוח SMS או מייל, ולכן זה אינו קוד שנשלח אליכם אלא
+          <b>בדיקת ידיעה</b>: הקלידו את המייל או הנייד שאיתם נרשמה אותה
+          חבורה${i.resetHint ? ` (${esc(i.resetHint)})` : ""}. זה חלש מקישור
+          איפוס אמיתי, ולכן גם צריך להיות משתתף בטיול כדי להגיע לכאן.
+        </p>
+        <label class="sos__fld">המייל או הנייד של החבורה הראשונה
+          <input type="text" id="doorContact" maxlength="120"
+                 placeholder="example@mail.com או 05X-XXXXXXX" /></label>
+        <label class="sos__fld">סיסמת מנהל חדשה
+          <input type="password" id="doorPass" autocomplete="new-password"
+                 minlength="4" maxlength="64" /></label>
+        ${lock}
+        ${door.err ? `<p class="wrap__err">${esc(door.err)}</p>` : ""}
+        <div class="sos__add-acts">
+          <button type="button" class="btn btn--sm" data-door-mode="enter">חזרה</button>
+          <button type="button" class="btn btn--sm btn--primary" data-door-go
+                  ${door.busy ? "disabled" : ""}>
+            ${door.busy ? "מאפס…" : "איפוס וכניסה"}</button>
+        </div>`;
+      return;
+    }
+
+    box.innerHTML = `
+      <p class="sos__hint">
+        כל המשתתפים בטיול שווים. שינוי המסלול דורש כניסת מנהל, וכל זוג
+        שיש לו את הסיסמה יכול להיכנס — וגם לצאת.
+      </p>
+      <label class="sos__fld">סיסמת המנהל
+        <input type="password" id="doorPass" autocomplete="current-password"
+               maxlength="64" placeholder="הסיסמה של הטיול" /></label>
+      ${lock}
+      ${door.err ? `<p class="wrap__err">${esc(door.err)}</p>` : ""}
+      <div class="sos__add-acts">
+        <button type="button" class="btn btn--sm" data-door-close>ביטול</button>
+        <button type="button" class="btn btn--sm btn--primary" data-door-go
+                ${door.busy || i.locked ? "disabled" : ""}>
+          ${door.busy ? "בודק…" : "כניסה"}</button>
+      </div>
+      ${i.canReset
+        ? `<p class="sos__hint"><button type="button" class="base__more"
+             data-door-mode="reset">שכחתם את הסיסמה?</button></p>`
+        : `<p class="sos__hint">אין דרך לאפס: לחבורה שפתחה את הטיול לא נרשמו
+             מייל או נייד.</p>`}`;
+  }
+
+  async function doorGo() {
+    if (!door || door.busy) return;
+    const password = $("#doorPass")?.value || "";
+    const contact = $("#doorContact")?.value || "";
+    door.busy = true; door.err = ""; paintDoor();
+
+    try {
+      const res = await fetch(`/api/admin?trip=${encodeURIComponent(TRIP.id)}`, {
+        method: "POST",
+        headers: TripMe.headers({ "content-type": "application/json" }),
+        body: JSON.stringify({
+          action: door.mode === "enter" ? "enter" : door.mode,
+          password, contact,
+        }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body?.error || "הפעולה נכשלה");
+
+      TripMe.setRole(TRIP.id, body.role || "admin");
+      closeDoor();
+      renderStage(); renderBase(); renderTrip();
+      toast(
+        door?.mode === "set" ? "הסיסמה נקבעה, ואתם במצב מנהל."
+          : "ברוכים הבאים. אתם במצב מנהל."
+      );
+    } catch (err) {
+      door.busy = false;
+      door.err = err.message;
+      /* רענון מצב הדלת: אולי היא ננעלה בדיוק עכשיו */
+      try {
+        const r = await fetch(`/api/admin?trip=${encodeURIComponent(TRIP.id)}`, {
+          headers: TripMe.headers(),
+        });
+        if (r.ok) door.info = await r.json();
+      } catch { /* נשאר עם מה שהיה */ }
+      paintDoor();
+    }
+  }
+
+  async function doorLeave() {
+    try {
+      await fetch(`/api/admin?trip=${encodeURIComponent(TRIP.id)}`, {
+        method: "POST",
+        headers: TripMe.headers({ "content-type": "application/json" }),
+        body: JSON.stringify({ action: "leave" }),
+      });
+    } catch { /* גם אם השרת לא ענה, מקומית יוצאים */ }
+    TripMe.setRole(TRIP.id, "member");
+    renderStage(); renderBase(); renderTrip();
+    toast("יצאתם ממצב מנהל. אפשר להיכנס שוב עם הסיסמה.");
+  }
+
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("[data-door-open]")) return openDoor("enter");
+    if (e.target.closest("[data-door-set]")) return openDoor("set");
+    if (e.target.closest("[data-door-leave]")) return doorLeave();
+
+    const m = e.target.closest("[data-door-mode]");
+    if (m && door) { door.mode = m.dataset.doorMode; door.err = ""; return paintDoor(); }
+
+    if (e.target.closest("[data-door-go]")) return doorGo();
+    if (e.target.closest("[data-door-close]") || e.target === $("#doorOverlay")) return closeDoor();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (!door) return;
+    if (e.key === "Escape") return closeDoor();
+    if (e.key === "Enter" && e.target.closest("#doorBody")) { e.preventDefault(); doorGo(); }
+  });
+
   function renderStage() {
     const bar = $("#stageBar");
     if (!bar) return;
@@ -7319,13 +7598,28 @@ ${[marks, line].filter(Boolean).join("\n")}
       return;
     }
 
-    /* חבר שאינו מנהל רואה את המצב, ולא את הכפתורים שמשנים אותו */
+    /*
+     * חבר שאינו מנהל רואה את המצב, ולא את הכפתורים שמשנים אותו.
+     *
+     * ── ולמה יש כאן "בדיקה מחדש" ──
+     * התפקיד נשמר במכשיר, והוא יכול להיות ישן: אחרי העברת ניהול,
+     * אחרי תביעה שנכשלה ברגע שהטיול נוצר, או אחרי שמי שפתח את הטיול
+     * נכנס גם דרך קישור ההזמנה של עצמו. כל אלה נראים זהים מכאן —
+     * מסך שאומר "אתם לא המנהל" בלי דרך לבדוק אם זה עדיין נכון.
+     * הכפתור שואל את השרת, שהוא מקור האמת.
+     */
     if (!mayEdit()) {
       bar.innerHTML = `<span class="stage__txt">
           <b>${planning ? "🛠️ הטיול בתכנון" : "✅ התכנון סגור"}</b>
-          המסלול נקבע על ידי מנהל הטיול. כל השאר פתוח לכם —
-          העוזר, ההמרה, החבר, ההוצאות והמסמכים.</span>
-        <button type="button" class="btn btn--sm" data-people-active>👥 מי בטיול</button>`;
+          המכשיר הזה מזוהה כ<b>משתתף</b> ולא כמנהל, ולכן המסלול אינו
+          פתוח לעריכה כאן. כל השאר כן — העוזר, ההמרה, החבר, ההוצאות
+          והמסמכים.</span>
+        <button type="button" class="btn btn--sm btn--primary" data-door-open
+                title="כל זוג שיש לו את סיסמת הטיול יכול להיכנס">🔐 כניסת מנהל</button>
+        <button type="button" class="btn btn--sm" data-people-active>👥 מי בטיול</button>
+        <button type="button" class="btn btn--sm" data-whoami
+                title="שואל את השרת מה התפקיד של המכשיר הזה">🔄 רענון</button>
+        ${viewAsHTML()}`;
       return;
     }
 
@@ -7339,7 +7633,7 @@ ${[marks, line].filter(Boolean).join("\n")}
      */
     const waiting = typeof TripChat !== "undefined" ? TripChat.openCount() : 0;
 
-    bar.innerHTML = planning
+    bar.innerHTML = (planning
       ? `<span class="stage__txt"><b>🛠️ הטיול בתכנון</b>
            ערכו ימים, בקשו מהעוזר גרסה אחרת, ושמעו מה השותפים מבקשים.
            כשזה נראה טוב — פותחים את הטיול.</span>
@@ -7359,7 +7653,8 @@ ${[marks, line].filter(Boolean).join("\n")}
       : `<span class="stage__txt"><b>✅ הטיול פתוח</b>
            מכאן זה הכנות: מה להזמין, מה לארוז ומה לבדוק לפני היציאה.</span>
          <button type="button" class="btn btn--sm btn--primary" data-prep>🧳 הכנות ליציאה</button>
-         <button type="button" class="btn btn--sm" data-stage="planning">חזרה לתכנון</button>`;
+         <button type="button" class="btn btn--sm" data-stage="planning">חזרה לתכנון</button>`) +
+      adminHTML() + viewAsHTML();
   }
 
   /** קופץ אל רשימות ההכנה שבלשונית המידע ומדגיש אותן לרגע */
@@ -7374,6 +7669,22 @@ ${[marks, line].filter(Boolean).join("\n")}
 
   document.addEventListener("click", (e) => {
     if (e.target.closest("[data-people-active]")) return openPeople(TripStore.activeId());
+    if (e.target.closest("[data-whoami]")) return whoAmI();
+
+    const as = e.target.closest("[data-view-as]");
+    if (as) {
+      const k = TripMe.switchTo(TRIP.id, as.dataset.viewAs);
+      if (!k) return;
+      renderStage();
+      renderBase();
+      renderTrip();
+      toast(
+        k.role === "admin"
+          ? "חזרתם לניהול הטיול."
+          : `צופים עכשיו כ${k.label || "משתתף"}. אפשר לחזור לניהול בכל רגע.`
+      );
+      return;
+    }
     if (e.target.closest("[data-chat-tab]")) return selectTab($("#tab-chat"));
 
     const wo = e.target.closest("[data-wrap-open]");

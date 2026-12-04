@@ -22,8 +22,12 @@ const TripMe = (() => {
 
   const KEY = "me:v1";
 
-  /** { keys: { [tripId]: {token, no, label, kind, role} }, claimed: [ids] } */
-  let state = { keys: {}, claimed: [] };
+  /**
+   * { keys: { [tripId]: מפתח פעיל },
+   *   alt:  { [tripId]: [מפתחות נוספים שהמכשיר מחזיק] },
+   *   claimed: [ids] }
+   */
+  let state = { keys: {}, alt: {}, claimed: [] };
 
   function load() {
     try {
@@ -31,6 +35,7 @@ const TripMe = (() => {
       if (raw && typeof raw === "object") {
         state = {
           keys: raw.keys && typeof raw.keys === "object" ? raw.keys : {},
+          alt: raw.alt && typeof raw.alt === "object" ? raw.alt : {},
           claimed: Array.isArray(raw.claimed) ? raw.claimed : [],
         };
       }
@@ -75,20 +80,67 @@ const TripMe = (() => {
 
   const isAdmin = (tripId) => role(tripId) === "admin";
 
+  /**
+   * שומר מפתח לטיול, ו**אינו מאבד** את זה שהיה.
+   *
+   * ── התקלה שזה מתקן ──
+   * מנהל שפתח את קישור ההזמנה של אחד המשתתפים — כדי לראות איך הטיול
+   * נראה מהצד שלו — איבד את מפתח הניהול שלו לתמיד. המכשיר החזיק
+   * מפתח אחד לכל טיול, וההצטרפות פשוט דרסה אותו. לא הייתה דרך חזרה:
+   * השרת מוסר אסימונים רק למנהל, ותביעה מחדש נדחית ברגע שיש
+   * משתתפים.
+   *
+   * עכשיו המכשיר מחזיק את כולם. האחרון הוא הפעיל, והשאר ממתינים
+   * ב-alt — וזה בדיוק מה שהופך "לראות מהצד של הזוג השני" מתקלה
+   * בלתי הפיכה לפעולה שחוזרים ממנה בלחיצה.
+   */
   function remember(tripId, info) {
     if (!tripId || !info?.token) return;
-    state.keys[tripId] = {
+
+    const next = {
       token: info.token,
       no: Number(info.no) || 1,
       label: String(info.label || ""),
       kind: info.kind === "single" ? "single" : "couple",
       role: info.role === "admin" ? "admin" : "member",
     };
+
+    const cur = state.keys[tripId];
+    if (cur && cur.token && cur.token !== next.token) {
+      const list = (state.alt[tripId] || []).filter((k) => k.token !== cur.token);
+      list.push(cur);
+      state.alt[tripId] = list.slice(-4);     // ארבע זהויות הן יותר מדי כבר
+    }
+    /* זהות שחוזרת להיות פעילה יוצאת מהרשימה הממתינה */
+    state.alt[tripId] = (state.alt[tripId] || []).filter((k) => k.token !== next.token);
+    if (!state.alt[tripId].length) delete state.alt[tripId];
+
+    state.keys[tripId] = next;
     save();
+  }
+
+  /** כל הזהויות שהמכשיר מחזיק לטיול הזה, הפעילה ראשונה */
+  function identities(tripId) {
+    const cur = state.keys[tripId];
+    const rest = state.alt[tripId] || [];
+    return [
+      ...(cur ? [{ ...cur, active: true }] : []),
+      ...rest.map((k) => ({ ...k, active: false })),
+    ];
+  }
+
+  /** מעבר לזהות אחרת שכבר מוחזקת. מחזיר את החדשה או null. */
+  function switchTo(tripId, token) {
+    const list = state.alt[tripId] || [];
+    const hit = list.find((k) => k.token === token);
+    if (!hit) return null;
+    remember(tripId, hit);              // remember מחליף ושומר את הקודמת
+    return state.keys[tripId];
   }
 
   function forget(tripId) {
     delete state.keys[tripId];
+    delete state.alt[tripId];
     save();
   }
 
@@ -123,10 +175,10 @@ const TripMe = (() => {
    * נקראת פעם אחת לכל טיול. כישלון אינו שגיאה שמוצגת: טיול שכבר נתבע
    * יחזיר 409, וזו תשובה נכונה ולא תקלה.
    */
-  async function claim(tripId, doc, label) {
-    if (keyOf(tripId) || state.claimed.includes(tripId)) return null;
-    state.claimed.push(tripId);
-    save();
+  async function claim(tripId, doc, label, { force = false } = {}) {
+    if (keyOf(tripId)) return null;
+    if (!force && state.claimed.includes(tripId)) return null;
+
     try {
       const res = await fetch("/api/claim", {
         method: "POST",
@@ -141,12 +193,57 @@ const TripMe = (() => {
           days: (doc?.days || []).length,
         }),
       });
+
+      /*
+       * ── מתי מסמנים "כבר ניסינו" ──
+       *
+       * רק על תשובה סופית של השרת. הגרסה הראשונה כאן סימנה **לפני**
+       * השליחה, ולכן כשל חולף אחד — רשת שנפלה, פריסה באמצע, 503 —
+       * נעל את המכשיר לנצח מחוץ לניהול של הטיול שהוא עצמו יצר, בלי
+       * הודעה ובלי דרך חזרה. 5xx ושגיאת רשת הם "ננסה שוב".
+       */
+      if (res.status >= 500) return null;
+
+      state.claimed.push(tripId);
+      save();
+
       if (!res.ok) return null;
       const body = await res.json();
       remember(tripId, { ...body.me, token: body.token });
       return body;
     } catch {
-      return null;
+      return null;                 // רשת — לא מסומן, וננסה שוב
+    }
+  }
+
+  /**
+   * בדיקה מחדש מול השרת: מי אני בטיול הזה באמת.
+   *
+   * השרת הוא מקור האמת לתפקיד, והמכשיר יכול להחזיק תמונה ישנה — אחרי
+   * העברת ניהול, אחרי תביעה שנכשלה, או אחרי שהמכשיר הצטרף לטיול שהוא
+   * עצמו פתח. זו הדרך לתקן את זה בלי למחוק שום דבר.
+   *
+   * מחזירה { role, unclaimed, changed }.
+   */
+  async function refresh(tripId, doc) {
+    const was = role(tripId);
+    try {
+      const body = await parties(tripId);       // parties קורא ל-setRole בעצמו
+
+      /* השרת אומר שלטיול אין עדיין בעלים: זה הרגע לתבוע אותו, גם אם
+         ניסינו פעם ונכשלנו. */
+      if (body?.unclaimed && !keyOf(tripId)) {
+        await claim(tripId, doc, doc?.meta?.myParty || "", { force: true });
+      }
+      return { role: role(tripId), unclaimed: !!body?.unclaimed, changed: role(tripId) !== was };
+    } catch {
+      /* 403 פירושו שאין לנו גישה בכלל. אם גם אין מפתח — אפשר לנסות
+         לתבוע: טיול ללא חבורות מחזיר 403 למי שאין לו מפתח. */
+      if (!keyOf(tripId)) {
+        const got = await claim(tripId, doc, doc?.meta?.myParty || "", { force: true });
+        if (got) return { role: role(tripId), unclaimed: false, changed: true };
+      }
+      return { role: was, unclaimed: false, changed: false };
     }
   }
 
@@ -209,7 +306,8 @@ const TripMe = (() => {
   load();
 
   return {
-    headers, role, canEdit, isAdmin, keyOf, remember, forget, setRole,
+    headers, role, canEdit, isAdmin, keyOf, remember, forget, setRole, refresh,
+    identities, switchTo,
     join, claim, parties, saveParty, removeParty, linkFor, register,
     tokens: () => tokens(),
   };

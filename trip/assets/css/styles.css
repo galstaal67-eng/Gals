@@ -5399,3 +5399,12 @@ button.rt__next:hover { background: rgba(127, 127, 127, 0.08); }
 .overview__need[hidden] { display: none; }
 .overview__need b { font-size: .92rem; }
 .overview__need p { margin: 0; color: var(--txt-dim); line-height: 1.55; }
+
+/* "צופים כ…" — מעבר בין הזהויות שהמכשיר מחזיק לטיול */
+.stage__view {
+  flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center;
+  gap: .4rem; margin-block-start: .35rem; padding-block-start: .45rem;
+  border-block-start: 1px dashed var(--line);
+  font-size: .8rem; color: var(--txt-dim);
+}
+.stage__view b { color: var(--txt); }
