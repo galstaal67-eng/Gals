@@ -5352,3 +5352,50 @@ button.rt__next:hover { background: rgba(127, 127, 127, 0.08); }
 }
 
 .mine__add { display: grid; gap: .45rem; }
+
+/* ===================================================================
+   הבסיס — הגרסה שהוסכם עליה, ומה השתנה מאז
+   =================================================================== */
+
+/*
+ * שורה נפרדת מתחת לפס המצב. פס המצב עונה על "איפה אנחנו"; זה עונה על
+ * "מה השתנה מאז שהסכמנו" — שאלה אחרת, ולכן שורה אחרת.
+ */
+.base {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .7rem;
+  margin: 0 0 .7rem; padding: .6rem .85rem;
+  border: 1px solid var(--line); border-radius: .8rem;
+  background: var(--card); font-size: .84rem;
+}
+.base[hidden] { display: none; }
+
+.base.is-none  { border-inline-start: 4px solid var(--txt-dim); }
+.base.is-clean { border-inline-start: 4px solid var(--moss); }
+.base.is-dirty { border-inline-start: 4px solid var(--gold); }
+
+.base__txt { flex: 1 1 14rem; min-inline-size: 0; line-height: 1.55; color: var(--txt-dim); }
+.base__txt b { display: block; color: var(--txt); font-size: .92rem; }
+
+.base__more {
+  padding: 0; border: 0; background: none; cursor: pointer; font: inherit;
+  color: var(--brand); text-decoration: underline;
+}
+
+.base__list {
+  flex: 1 1 100%; margin: .2rem 0 0; padding-inline-start: 1.1rem;
+  color: var(--txt-dim); line-height: 1.7;
+}
+
+.base__acts { display: flex; gap: .4rem; flex-wrap: wrap; }
+
+/* ימים שמתוכננים בטקסט אבל חסרים על המפה */
+.overview__need {
+  display: grid; gap: .4rem; justify-items: start;
+  margin: 0 0 .6rem; padding: .7rem .85rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
+  border-inline-start: 4px solid var(--gold);
+  border-radius: .8rem; background: var(--card); font-size: .84rem;
+}
+.overview__need[hidden] { display: none; }
+.overview__need b { font-size: .92rem; }
+.overview__need p { margin: 0; color: var(--txt-dim); line-height: 1.55; }

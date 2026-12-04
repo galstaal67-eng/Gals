@@ -649,6 +649,115 @@ const TripStore = (() => {
       return doc;
     },
 
+    /* ================================================================
+       הבסיס: הגרסה שהוסכם עליה
+       ================================================================
+
+       ── למה זה נחוץ ──
+       כל עריכה כאן נשמרת מיד. זה נכון — אף אחד לא צריך לזכור לשמור —
+       אבל זה גם אומר שאין לאן לחזור: בקשה מהעוזר ששינתה שלושה ימים
+       לרעה היא בלתי הפיכה, ולכן אנשים מפסיקים לנסות דברים.
+
+       הבסיס הוא נקודת החזרה. לוחצים "שמירה כבסיס" כשהתכנון נראה טוב,
+       וממשיכים לשנות בראש שקט.
+
+       ── מה נשמר ──
+       התוכן של התכנון בלבד: הימים, הטיסות, העלויות, הרשימות והכותרת.
+       **לא** המשתתפים, לא ההרשאות ולא שלב הטיול — חזרה לבסיס אינה
+       אמורה להסיר שותף שהצטרף בינתיים או לבטל את פתיחת הטיול.
+
+       ── למה אחד ולא היסטוריה ──
+       הבסיס הוא עותק מלא של הימים, וחמישה כאלה היו מכפילים את מסמך
+       הטיול פי שש — מסמך שנדחף לשרת בכל שמירה. אחד הוא מה שבאמת
+       צריך: "המקום שחזרנו אליו", ולא יומן גרסאות.
+    */
+
+    /** השדות שמרכיבים את התכנון. כל השאר אינו חלק מהבסיס. */
+    BASE_FIELDS: ["days", "flights", "costPlan", "practical", "packing"],
+
+    setBase(id, label = "") {
+      const doc = id ? state.docs[id] : this.active();
+      if (!doc) return null;
+
+      const snap = { at: new Date().toISOString(), label: String(label || "").slice(0, 60) };
+      this.BASE_FIELDS.forEach((k) => {
+        snap[k] = doc[k] === undefined ? null : JSON.parse(JSON.stringify(doc[k]));
+      });
+      snap.title = doc.meta?.title || "";
+      snap.subtitle = doc.meta?.subtitle || "";
+
+      doc.base = snap;
+      return this.save(doc);
+    },
+
+    clearBase(id) {
+      const doc = id ? state.docs[id] : this.active();
+      if (!doc?.base) return null;
+      delete doc.base;
+      return this.save(doc);
+    },
+
+    /**
+     * מה השתנה מאז הבסיס.
+     *
+     * ההשוואה היא לפי יום ולא לפי המסמך כולו: "שלושה ימים השתנו" הוא
+     * מידע שאפשר לפעול לפיו, ו-"המסמך שונה" אינו.
+     */
+    baseDiff(id) {
+      const doc = id ? state.docs[id] : this.active();
+      const b = doc?.base;
+      if (!doc || !b) return null;
+
+      const key = (d) => JSON.stringify({
+        title: d.title, summary: d.summary, mode: d.mode,
+        plan: d.plan || [], tips: d.tips || [],
+        points: (d.points || []).map((p) => [p.name, p.lat, p.lng]),
+        hotel: d.hotel || null, drive: d.drive || null,
+      });
+
+      const was = new Map((b.days || []).map((d) => [d.n, key(d)]));
+      const now = new Map((doc.days || []).map((d) => [d.n, key(d)]));
+
+      const changed = [];
+      now.forEach((v, n) => { if (was.has(n) && was.get(n) !== v) changed.push(n); });
+      const added = [...now.keys()].filter((n) => !was.has(n));
+      const removed = [...was.keys()].filter((n) => !now.has(n));
+
+      const same = (k) => JSON.stringify(doc[k] ?? null) === JSON.stringify(b[k] ?? null);
+      const parts = [];
+      if (!same("flights")) parts.push("טיסות");
+      if (!same("costPlan")) parts.push("עלויות");
+      if (!same("packing")) parts.push("ציוד");
+      if (!same("practical")) parts.push("רשימות");
+      if ((doc.meta?.title || "") !== (b.title || "")) parts.push("שם הטיול");
+
+      return {
+        at: b.at,
+        label: b.label || "",
+        changed: changed.sort((a, c) => a - c),
+        added, removed, parts,
+        total: changed.length + added.length + removed.length + parts.length,
+      };
+    },
+
+    /**
+     * חזרה לבסיס.
+     *
+     * מחליפה את תוכן התכנון בלבד. הבסיס עצמו נשאר — מי שחזר אליו
+     * עדיין רוצה אותו כנקודת החזרה של הסיבוב הבא.
+     */
+    restoreBase(id) {
+      const doc = id ? state.docs[id] : this.active();
+      const b = doc?.base;
+      if (!doc || !b) return null;
+
+      this.BASE_FIELDS.forEach((k) => {
+        if (b[k] !== undefined && b[k] !== null) doc[k] = JSON.parse(JSON.stringify(b[k]));
+      });
+      if (b.title) doc.meta = { ...(doc.meta || {}), title: b.title, subtitle: b.subtitle || "" };
+      return this.save(doc);
+    },
+
     /** שומר שינוי במסמך הפעיל (או באחר לפי id) ומסמן אותו כמעודכן */
     save(doc) {
       const d = doc || this.active();

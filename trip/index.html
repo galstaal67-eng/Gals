@@ -326,9 +326,17 @@
   <!-- שלב התכנון: פתוח לשינויים, או סגור ובהכנות. ראו renderStage. -->
   <div class="stage" id="stageBar" hidden></div>
 
+  <!-- הבסיס: הגרסה שהוסכם עליה, ומה השתנה מאז. זה מה שהופך את לולאת
+       התכנון למשהו שאפשר לנסות בו דברים — יש לאן לחזור. ראו
+       renderBase ב-app.js. -->
+  <div class="base" id="baseBar" hidden></div>
+
   <!-- בוחר הימים למעלה, ומתחתיו היום הנבחר מצויר: מסלול מתפתל שעובר
        בין התחנות, על רקע שמתאים לאופי היום. -->
   <div class="overview">
+    <!-- ימים שמתוכננים בטקסט אבל חסרים על המפה. ראו renderNeedPoints
+         ב-app.js: הכפתור מאתר את כולם ברצף. -->
+    <div class="overview__need" id="ovNeed" hidden></div>
     <div class="overview__days" id="ovDays" role="tablist" aria-label="ימי הטיול"></div>
     <div class="ovs" id="ovScene"></div>
     <p class="overview__hint" id="ovHint">הקישו על תחנה בתרשים כדי לקרוא עליה, ועל ⓘ שבסוף המסלול כדי לפתוח את הפירוט המלא של היום.</p>

@@ -1775,14 +1775,45 @@
     toast(
       `${found.size === 1 ? "יעד אחד אותר" : `${found.size} יעדים אותרו`}` +
       `${seeded ? `, ו-${seeded} ימים קיבלו נקודה` : ""}. ` +
-      "מכאן אפשר ללחוץ על יום ולבקש את רשימת המקומות המלאה שלו."
+      "ממשיכים לאיתור המקומות של כל יום…"
     );
+
+    /* היעד הוא רק התיבה. מה שהמשתמש באמת רוצה לראות הוא התחנות של
+       כל יום, ועכשיו — כשיש תיבה — אפשר לאתר אותן. */
+    if ((TRIP.days || []).some(dayNeedsPoints)) await syncAllDays();
+  }
+
+  /**
+   * "מתוכנן אבל לא על המפה".
+   *
+   * זה המצב שהתקלה ב-/api/geo הותירה: לוח זמנים מלא בכל יום, ואפס
+   * נקודות — ולכן מבט העל ריק והמפה ריקה, בזמן שמסלול היום נראה
+   * מצוין. ההודעה הזו היא הגשר בין מה שהמשתמש רואה לבין מה שחסר,
+   * והכפתור עושה את העבודה על כל הימים בבת אחת.
+   */
+  function renderNeedPoints() {
+    const box = $("#ovNeed");
+    if (!box) return;
+
+    const need = (TRIP?.days || []).filter(dayNeedsPoints);
+    if (!need.length || !mayEdit() || isClosed(TRIP)) { box.hidden = true; return; }
+
+    box.hidden = false;
+    box.innerHTML = `
+      <b>🗺️ ${need.length === 1 ? "יום אחד מתוכנן" : `${need.length} ימים מתוכננים`}
+         אבל עדיין לא על המפה</b>
+      <p>לוח הזמנים שלהם מלא, ולמבט העל ולמפה חסרות הנקודות עצמן:
+         ${esc(need.map((d) => `יום ${d.n}`).join(", "))}.</p>
+      <button type="button" class="btn btn--sm btn--primary" data-sync-all>
+        📍 לאתר את המקומות של כל הימים</button>`;
   }
 
   function renderOverview() {
     const strip = $("#ovDays");
     const scene = $("#ovScene");
     if (!strip || !scene) return;
+
+    renderNeedPoints();
 
     const all = TRIP.days || [];
     if (!all.some((d) => (d.points || []).some((q) => q && q.name))) {
@@ -3355,6 +3386,109 @@ ${[marks, line].filter(Boolean).join("\n")}
    * והקו על המפה נגזר מהנקודות — בדיוק כמו בכל שינוי אחר. כך כל חמשת
    * המסכים שקוראים את `points` מתעדכנים בבת אחת.
    */
+  /**
+   * הקריאה לשרת עבור יום אחד.
+   *
+   * חולצה מ-syncDayPoints כדי שאפשר יהיה להריץ אותה גם על כל הימים
+   * ברצף — טיול שחזר בלי נקודות אינו בעיה של יום אחד, ולחיצה נפרדת
+   * על כל יום היא עבודה שהמחשב צריך לעשות.
+   */
+  async function fetchDayPoints(day) {
+    const res = await fetch(TripAPI.tripUrl("/api/places"), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        code: localStorage.getItem("ai:code") || "",
+        trip: TRIP,
+        day: {
+          n: day.n,
+          title: day.title,
+          summary: day.summary,
+          plan: day.plan || [],
+          points: day.points || [],
+          hotel: day.hotel || null,
+        },
+      }),
+    });
+    const out = await TripAPI.readJson(res);
+    if (!res.ok || !out || out.error) {
+      throw new Error(out?.error || `השרת החזיר ${res.status}`);
+    }
+    return {
+      points: (out.points || []).filter(
+        (p) => Number.isFinite(p.lat) && Number.isFinite(p.lng)
+      ),
+      note: out.note || "",
+      unresolved: out.unresolved || [],
+    };
+  }
+
+  /**
+   * יום שמתוכנן בטקסט אבל חסר על המפה.
+   *
+   * זה בדיוק מה שהתקלה ב-/api/geo הותירה אחריה: לוח זמנים מלא, ואפס
+   * נקודות — או נקודה אחת של מרכז העיר שהתיקון הניח.
+   */
+  const dayNeedsPoints = (d) =>
+    (d.plan || []).length > 1 &&
+    (d.points || []).filter((p) => p && Number.isFinite(p.lat)).length <= 1;
+
+  /**
+   * איתור הנקודות של **כל** הימים שחסרים.
+   *
+   * ברצף ולא במקביל: /api/places הוא קריאה למודל, ושישה במקביל הם
+   * שישה חיובים בו-זמנית ותור בצד השרת. ההתקדמות מוצגת על הכפתור,
+   * כי זו פעולה של עשרות שניות ושתיקה בה נראית כמו תקיעה.
+   */
+  let syncingAll = false;
+
+  async function syncAllDays() {
+    if (syncingAll || !TRIP) return;
+    if (!mayEdit()) return denyEdit();
+
+    const todo = (TRIP.days || []).filter(dayNeedsPoints);
+    if (!todo.length) return toast("לכל הימים המתוכננים כבר יש נקודות על המפה.");
+
+    syncingAll = true;
+    let done = 0, ok = 0;
+    const failed = [];
+
+    const show = () => {
+      const b = $("[data-sync-all]");
+      if (b) { b.disabled = true; b.textContent = `מאתר… ${done}/${todo.length}`; }
+    };
+    show();
+
+    for (const day of todo) {
+      try {
+        const out = await fetchDayPoints(day);
+        if (out.points.length) {
+          day.points = out.points.map((p) => ({
+            name: String(p.name || "").trim(), lat: p.lat, lng: p.lng,
+            type: String(p.type || "sight"),
+          }));
+          day.path = day.points.length > 1 ? day.points.map((p) => [p.lat, p.lng]) : [];
+          ok++;
+        } else {
+          failed.push(day.n);
+        }
+      } catch {
+        failed.push(day.n);
+      }
+      done++;
+      show();
+      /* נשמר אחרי כל יום: מי שסוגר באמצע שומר את מה שכבר אותר */
+      TRIP = TripStore.save(TRIP);
+    }
+
+    syncingAll = false;
+    renderTrip();
+    toast(
+      `${ok} מתוך ${todo.length} ימים קיבלו את הנקודות שלהם.` +
+      (failed.length ? ` לא הסתדרו: ${failed.map((n) => `יום ${n}`).join(", ")}.` : "")
+    );
+  }
+
   async function syncDayPoints(n) {
     const day = TRIP.days.find((d) => String(d.n) === String(n));
     if (!day || syncing) return;
@@ -3365,30 +3499,8 @@ ${[marks, line].filter(Boolean).join("\n")}
     btns.forEach((b) => { b.disabled = true; b.textContent = "בונה את הרשימה…"; });
 
     try {
-      const res = await fetch(TripAPI.tripUrl("/api/places"), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          code: localStorage.getItem("ai:code") || "",
-          trip: TRIP,
-          day: {
-            n: day.n,
-            title: day.title,
-            summary: day.summary,
-            plan: day.plan || [],
-            points: day.points || [],
-            hotel: day.hotel || null,
-          },
-        }),
-      });
-      const out = await TripAPI.readJson(res);
-      if (!res.ok || !out || out.error) {
-        throw new Error(out?.error || `השרת החזיר ${res.status}`);
-      }
-
-      const pts = (out.points || []).filter(
-        (p) => Number.isFinite(p.lat) && Number.isFinite(p.lng)
-      );
+      const out = await fetchDayPoints(day);
+      const pts = out.points;
       if (!pts.length) {
         syncNote = {
           n,
@@ -5317,6 +5429,7 @@ ${[marks, line].filter(Boolean).join("\n")}
         .join("");
 
     renderStage();
+    renderBase();
     renderJourney();
     tickCountdown();                 // האריח נבנה זה עתה וצריך את הערך שלו
   }
@@ -6702,7 +6815,7 @@ ${[marks, line].filter(Boolean).join("\n")}
     };
     doc.stage = "closed";
     TripStore.save(doc);
-    if (doc.id === TRIP?.id) { TRIP = doc; renderStage(); }
+    if (doc.id === TRIP?.id) { TRIP = doc; renderStage(); renderBase(); }
 
     const wanted = !!wrap.appScore;
     wrap = null;
@@ -7050,6 +7163,131 @@ ${[marks, line].filter(Boolean).join("\n")}
     return `חבורה ${g.id}`;
   }
 
+  /* ------------------------------ הבסיס ------------------------------ */
+
+  /*
+   * ── למה פס נפרד ולא עוד כפתור בפס המצב ──
+   * פס המצב עונה על "איפה אנחנו" — תכנון, פתוח, נסגר. הבסיס עונה על
+   * שאלה אחרת לגמרי: "מה השתנה מאז הפעם האחרונה שהסכמנו". הן נכונות
+   * בו-זמנית ולכן הן שתי שורות.
+   *
+   * הפס מופיע רק כשיש מה לומר: טיול בלי בסיס מקבל הזמנה לקבוע אחד,
+   * וטיול שלא השתנה מאז הבסיס אומר זאת בשקט ובלי כפתורים מיותרים.
+   */
+
+  let baseOpen = false;      // האם רשימת השינויים פרושה
+
+  const dayWord = (n) => (n === 1 ? "יום אחד" : `${n} ימים`);
+
+  /** "לפני 3 שעות" — זה מה ששואלים על בסיס, לא את התאריך המדויק */
+  function sinceText(iso) {
+    const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
+    if (m < 2) return "עכשיו";
+    if (m < 60) return `לפני ${m} דקות`;
+    const h = Math.floor(m / 60);
+    if (h < 24) return h === 1 ? "לפני שעה" : `לפני ${h} שעות`;
+    const d = Math.floor(h / 24);
+    return d === 1 ? "אתמול" : `לפני ${d} ימים`;
+  }
+
+  function diffLines(diff) {
+    const out = [];
+    if (diff.changed.length) {
+      out.push(`${dayWord(diff.changed.length)} שונו: ${diff.changed.map((n) => `יום ${n}`).join(", ")}`);
+    }
+    if (diff.added.length) out.push(`${dayWord(diff.added.length)} נוספו: ${diff.added.map((n) => `יום ${n}`).join(", ")}`);
+    if (diff.removed.length) out.push(`${dayWord(diff.removed.length)} ירדו: ${diff.removed.map((n) => `יום ${n}`).join(", ")}`);
+    if (diff.parts.length) out.push(`שונו גם: ${diff.parts.join(", ")}`);
+    return out;
+  }
+
+  function renderBase() {
+    const bar = $("#baseBar");
+    if (!bar) return;
+
+    /* חבר שאינו מנהל אינו קובע בסיס ואינו משחזר — הוא גם לא עורך. */
+    if (!TRIP || !mayEdit() || isClosed(TRIP)) { bar.hidden = true; return; }
+
+    const diff = TripStore.baseDiff(TRIP.id);
+    bar.hidden = false;
+
+    if (!diff) {
+      bar.className = "base is-none";
+      bar.innerHTML = `
+        <span class="base__txt">
+          <b>אין עדיין בסיס שמור</b>
+          כשהתכנון נראה טוב — שמרו אותו כבסיס, וכל שינוי מכאן יהיה
+          מדיד וגם הפיך.
+        </span>
+        <button type="button" class="btn btn--sm btn--primary" data-base-save>
+          💾 שמירה כבסיס</button>`;
+      return;
+    }
+
+    if (!diff.total) {
+      bar.className = "base is-clean";
+      bar.innerHTML = `
+        <span class="base__txt">
+          <b>✅ התכנון זהה לבסיס</b>
+          נשמר ${esc(sinceText(diff.at))}${diff.label ? ` · ${esc(diff.label)}` : ""}.
+        </span>
+        <button type="button" class="btn btn--sm" data-base-save>שמירה מחדש</button>`;
+      return;
+    }
+
+    const lines = diffLines(diff);
+    bar.className = "base is-dirty";
+    bar.innerHTML = `
+      <span class="base__txt">
+        <b>✏️ ${diff.total === 1 ? "שינוי אחד" : `${diff.total} שינויים`} מאז הבסיס</b>
+        הבסיס נשמר ${esc(sinceText(diff.at))}${diff.label ? ` · ${esc(diff.label)}` : ""}.
+        <button type="button" class="base__more" data-base-toggle>
+          ${baseOpen ? "הסתרת הפירוט" : "מה השתנה?"}</button>
+      </span>
+      ${baseOpen ? `<ul class="base__list">${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}
+      <span class="base__acts">
+        <button type="button" class="btn btn--sm btn--primary" data-base-save>
+          💾 שמירת השינויים כבסיס</button>
+        <button type="button" class="btn btn--sm" data-base-restore>↩️ חזרה לבסיס</button>
+      </span>`;
+  }
+
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("[data-base-toggle]")) {
+      baseOpen = !baseOpen;
+      return renderBase();
+    }
+
+    if (e.target.closest("[data-base-save]")) {
+      if (!mayEdit()) return denyEdit();
+      const had = TripStore.baseDiff(TRIP.id);
+      TRIP = TripStore.setBase(TRIP.id);
+      baseOpen = false;
+      renderBase();
+      return toast(
+        had
+          ? "השינויים הם הבסיס החדש של הטיול."
+          : "נשמר. מכאן כל שינוי נמדד מול הבסיס הזה, ואפשר לחזור אליו."
+      );
+    }
+
+    if (e.target.closest("[data-base-restore]")) {
+      if (!mayEdit()) return denyEdit();
+      const diff = TripStore.baseDiff(TRIP.id);
+      if (!diff?.total) return;
+      if (!confirm(
+        `לחזור לבסיס שנשמר ${sinceText(diff.at)}?\n\n` +
+        diffLines(diff).join("\n") +
+        "\n\nכל אלה יוחלפו במה שהיה בבסיס. המשתתפים, ההוצאות והמסמכים אינם מושפעים."
+      )) return;
+
+      TRIP = TripStore.restoreBase(TRIP.id);
+      baseOpen = false;
+      renderTrip();
+      toast("הטיול חזר לבסיס השמור.");
+    }
+  });
+
   function renderStage() {
     const bar = $("#stageBar");
     if (!bar) return;
@@ -7159,11 +7397,13 @@ ${[marks, line].filter(Boolean).join("\n")}
       TripStore.stage(TRIP.id, next);
       TRIP.stage = next;
       renderStage();
+      renderBase();
       if (next === "ready") openPrep();
       return;
     }
     if (e.target.closest("[data-prep]")) return openPrep();
     if (e.target.closest("[data-fix-places]")) return repairPlaces();
+    if (e.target.closest("[data-sync-all]")) return syncAllDays();
   });
 
   /* ------------------------------------------------------------------ */
