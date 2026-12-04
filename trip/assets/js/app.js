@@ -1685,6 +1685,100 @@
    * שנבחר **מצויר**: מסלול מתפתל בין התחנות על רקע שמתאים לאופי היום.
    * הציור עצמו חי ב-scene.js; כאן רק מרכיבים לו את הנתונים.
    */
+  /**
+   * איתור חוזר של יעדי הטיול.
+   *
+   * ── למה זה נחוץ בכלל ──
+   * טיול נולד עם קואורדינטות שהאשף פתר דרך ‎/api/geo. אם האיתור נכשל
+   * באותו רגע — תקלה בשרת, רשת שנפלה, שם שלא נמצא — הטיול נשמר בלי
+   * נקודה אחת: אין מפה, אין מבט על, ואין תיבה שבתוכה אפשר לחפש את
+   * שאר המקומות. האשף אמנם מדווח מה לא נמצא, אבל הוא מדווח פעם אחת
+   * ואז נעלם, והטיול נשאר שבור בלי דרך לתקן אותו מבפנים.
+   *
+   * זו הדרך. היא פותרת את היעדים מחדש, בונה את התיבה, ומניחה בכל יום
+   * ריק את מרכז האזור שלו — בדיוק מה ש-buildTrip היה עושה. מכאן
+   * "בניית רשימת המקומות" של כל יום כבר עובדת, כי יש תיבה לחפש בתוכה.
+   */
+  let fixing = false;
+
+  async function repairPlaces() {
+    if (fixing || !TRIP) return;
+    if (!mayEdit()) return denyEdit();
+    fixing = true;
+
+    const btn = $("[data-fix-places]");
+    if (btn) { btn.disabled = true; btn.textContent = "מאתר…"; }
+
+    /* השמות: קודם התדריך שהאשף שמר, ואחריו האזורים של הימים */
+    const names = [
+      ...(TRIP.brief?.stops || []).map((s) => s.name),
+      ...(TRIP.days || []).map((d) => d.region),
+      TRIP.meta?.title,
+    ]
+      .map((x) => String(x || "").trim())
+      .filter(Boolean);
+
+    const want = [...new Set(names)].slice(0, 12);
+    const found = new Map();
+
+    for (const name of want) {
+      try {
+        const res = await fetch(`/api/geo?q=${encodeURIComponent(name)}`);
+        const data = await res.json();
+        if (data?.found && data.place && Number.isFinite(data.place.lat)) {
+          found.set(name, data.place);
+        }
+      } catch { /* ממשיכים ליעד הבא */ }
+    }
+
+    if (!found.size) {
+      fixing = false;
+      renderTrip();
+      return toast("לא הצלחנו לאתר אף יעד. אפשר לנסות שוב, או להוסיף נקודה ידנית בעריכת היום.");
+    }
+
+    const places = [...found.values()];
+    const r3 = (n) => Math.round(n * 1000) / 1000;
+
+    TRIP.meta = TRIP.meta || {};
+    TRIP.meta.bbox = {
+      latMin: r3(Math.min(...places.map((p) => p.lat)) - 1.2),
+      latMax: r3(Math.max(...places.map((p) => p.lat)) + 1.2),
+      lngMin: r3(Math.min(...places.map((p) => p.lng)) - 1.6),
+      lngMax: r3(Math.max(...places.map((p) => p.lng)) + 1.6),
+    };
+    const countries = [...new Set(places.map((p) => p.country).filter(Boolean))];
+    if (countries.length) TRIP.meta.countries = countries;
+    if (places[0].countryCode) TRIP.meta.countryCode = places[0].countryCode;
+
+    /* יום בלי נקודה מקבל את מרכז האזור שלו. יום שכבר יש בו נקודות
+       אינו נגוע: הוא עשוי להיות מדויק יותר ממה שנוכל לשים כאן. */
+    let seeded = 0;
+    (TRIP.days || []).forEach((d) => {
+      const has = (d.points || []).some((q) => q && Number.isFinite(q.lat));
+      if (has) return;
+      const p = found.get(String(d.region || "").trim()) || places[0];
+      if (!p) return;
+      d.points = [{ name: p.name, lat: p.lat, lng: p.lng, type: "city" }];
+      d.path = [];
+      if (d.hotel && !Number.isFinite(d.hotel.lat)) {
+        d.hotel.lat = p.lat;
+        d.hotel.lng = p.lng;
+      }
+      seeded++;
+    });
+
+    TRIP = TripStore.save(TRIP);
+    fixing = false;
+    renderTrip();
+
+    toast(
+      `${found.size === 1 ? "יעד אחד אותר" : `${found.size} יעדים אותרו`}` +
+      `${seeded ? `, ו-${seeded} ימים קיבלו נקודה` : ""}. ` +
+      "מכאן אפשר ללחוץ על יום ולבקש את רשימת המקומות המלאה שלו."
+    );
+  }
+
   function renderOverview() {
     const strip = $("#ovDays");
     const scene = $("#ovScene");
@@ -1695,8 +1789,16 @@
       strip.innerHTML = "";
       scene.className = "ovs";
       scene.innerHTML =
-        '<p class="overview__empty">לטיול הזה עדיין אין נקודות על המפה. ' +
-        'הוסיפו אותן בעריכת היום או דרך העוזר, והן יופיעו כאן.</p>';
+        `<div class="overview__empty">
+           <p><b>לטיול הזה אין עדיין נקודות על המפה.</b></p>
+           <p>זה קורה כשאיתור היעד נכשל ברגע שהטיול נוצר — ובלי נקודה
+              אחת אין מפה, אין מבט על, ואין תיבה שבתוכה אפשר לחפש את
+              שאר המקומות.</p>
+           ${mayEdit()
+             ? `<button type="button" class="btn btn--sm btn--primary" data-fix-places>
+                  📍 לאתר את היעדים עכשיו</button>`
+             : "<p>בקשו ממנהל הטיול לאתר את היעדים.</p>"}
+         </div>`;
       return;
     }
 
@@ -7061,6 +7163,7 @@ ${[marks, line].filter(Boolean).join("\n")}
       return;
     }
     if (e.target.closest("[data-prep]")) return openPrep();
+    if (e.target.closest("[data-fix-places]")) return repairPlaces();
   });
 
   /* ------------------------------------------------------------------ */

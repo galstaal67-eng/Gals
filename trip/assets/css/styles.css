@@ -1924,7 +1924,12 @@ main { scroll-margin-top: calc(68px + var(--clock-h)); }
   scroll-snap-type: x proximity;
   overscroll-behavior-x: contain;
 }
-.overview__empty { margin: 0; padding: 18px 14px; color: var(--txt-dim); font-size: .86rem; }
+.overview__empty {
+  margin: 0; padding: 18px 14px; color: var(--txt-dim); font-size: .86rem;
+  display: grid; gap: .5rem; justify-items: start;
+}
+.overview__empty p { margin: 0; line-height: 1.6; }
+.overview__empty b { color: var(--txt); }
 
 /* flex-grow כשכולם נכנסים למסך, ורוחב מינימום קבוע כשלא — טיול של
    שישה ימים ממלא את הרוחב, וטיול של שבועיים נגלל */

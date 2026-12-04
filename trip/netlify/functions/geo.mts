@@ -31,10 +31,22 @@ export default async (req: Request) => {
 
   /* חיפוש הפוך: מקואורדינטות למדינה.
      זה מה שמסך החירום צריך — מספר חירום הוא של המקום שבו אנחנו
-     עומדים, ולא של היעד שתוכנן לפני חודשיים. */
-  const lat = Number(url.searchParams.get("lat"));
-  const lng = Number(url.searchParams.get("lng"));
-  if (Number.isFinite(lat) && Number.isFinite(lng)) return reverse(lat, lng);
+     עומדים, ולא של היעד שתוכנן לפני חודשיים.
+
+     **הפרמטרים נבדקים לפני ההמרה.** ‎Number(null) הוא 0, ו-0 הוא
+     מספר סופי — ולכן הגרסה הראשונה כאן שלחה **כל** חיפוש שם לחיפוש
+     ההפוך בנקודה 0,0 שבאוקיינוס האטלנטי, והחזירה found:false לכל
+     יעד בעולם. */
+  const rawLat = url.searchParams.get("lat");
+  const rawLng = url.searchParams.get("lng");
+  if (rawLat !== null && rawLng !== null) {
+    const lat = Number(rawLat);
+    const lng = Number(rawLng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return fail("קואורדינטות לא תקינות", 422);
+    }
+    return reverse(lat, lng);
+  }
 
   const q = (url.searchParams.get("q") || "").trim().slice(0, 80);
   if (q.length < 2) return fail("צריך שם יעד או קואורדינטות", 422);
