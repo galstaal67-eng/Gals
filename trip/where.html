@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="he" dir="rtl" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>איפה הם עכשיו</title>
+<meta name="robots" content="noindex, nofollow" />
+<meta name="description" content="המיקום האחרון שדווח, ומתי" />
+<link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css" />
+<style>
+  /*
+   * דף שעומד בפני עצמו.
+   *
+   * מי שפותח אותו אינו משתמש באפליקציה, לא התקין דבר, ולרוב פותח אותו
+   * כי מישהו לא עונה. לכן אין כאן ניווט, אין לשוניות ואין מה ללמוד:
+   * שורה אחת שאומרת מתי, מפה שאומרת איפה, וזהו.
+   */
+  :root {
+    --bg: #f4f6fa; --card: #ffffff; --txt: #101c2c; --dim: #55606d;
+    --line: rgba(10, 25, 45, .12); --ok: #0f7a5a; --warn: #a85b12; --bad: #b23b3b;
+    --font: "Heebo", "Assistant", -apple-system, "Segoe UI", system-ui, sans-serif;
+  }
+  :root:not([data-theme="light"]) {
+    @media (prefers-color-scheme: dark) {
+      --bg: #080d14; --card: #121a24; --txt: #eef2f8; --dim: #9aa7b6;
+      --line: rgba(255, 255, 255, .14); --ok: #4cc9a4; --warn: #e0a243; --bad: #e97c7c;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #080d14; --card: #121a24; --txt: #eef2f8; --dim: #9aa7b6;
+    --line: rgba(255, 255, 255, .14); --ok: #4cc9a4; --warn: #e0a243; --bad: #e97c7c;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 1rem; background: var(--bg); color: var(--txt);
+    font-family: var(--font); line-height: 1.6;
+  }
+  main { max-inline-size: 42rem; margin-inline: auto; display: grid; gap: .9rem; }
+
+  h1 { margin: 0; font-size: 1.3rem; }
+
+  .state {
+    padding: .8rem 1rem; border-radius: .9rem; background: var(--card);
+    border: 1px solid var(--line); border-inline-start: 4px solid var(--dim);
+  }
+  .state.is-fresh { border-inline-start-color: var(--ok); }
+  .state.is-stale { border-inline-start-color: var(--warn); }
+  .state.is-cold  { border-inline-start-color: var(--bad); }
+  .state b { display: block; font-size: 1.05rem; }
+  /* כל שורה בשורה משלה: 'סוללה 100%' ו'מתעדכן כל 5 דקות' נדבקו זו לזו */
+  .state span { display: block; font-size: .86rem; color: var(--dim); }
+
+  #map {
+    block-size: 60vh; min-block-size: 18rem; border-radius: .9rem;
+    border: 1px solid var(--line); background: var(--card);
+  }
+
+  .acts { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .btn {
+    padding: .55rem .9rem; border-radius: .7rem; font: inherit; cursor: pointer;
+    border: 1px solid var(--line); background: var(--card); color: inherit;
+    text-decoration: none; display: inline-block;
+  }
+  .btn--primary { background: var(--ok); border-color: var(--ok); color: #fff; }
+
+  .note { margin: 0; font-size: .8rem; color: var(--dim); }
+  table { inline-size: 100%; border-collapse: collapse; font-size: .84rem; }
+  td { padding: .35rem .2rem; border-block-end: 1px solid var(--line); }
+  td:last-child { color: var(--dim); text-align: start; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">מיקום</h1>
+  <div class="state" id="state"><b>טוען…</b></div>
+  <div id="map"></div>
+  <div class="acts" id="acts"></div>
+  <p class="note" id="note"></p>
+  <table id="trail"></table>
+</main>
+
+<script src="assets/vendor/leaflet/leaflet.js"></script>
+<script>
+(() => {
+  "use strict";
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  const token = new URLSearchParams(location.search).get("t") || "";
+  let map = null, dot = null, ring = null;
+
+  /** "לפני 7 דקות" — זה מה שבאמת שואלים כאן */
+  function ago(iso) {
+    const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
+    if (m < 1) return "ממש עכשיו";
+    if (m === 1) return "לפני דקה";
+    if (m < 60) return `לפני ${m} דקות`;
+    const h = Math.floor(m / 60);
+    if (h === 1) return "לפני שעה";
+    if (h < 24) return `לפני ${h} שעות`;
+    const d = Math.floor(h / 24);
+    return d === 1 ? "לפני יום" : `לפני ${d} ימים`;
+  }
+
+  const clock = (iso) =>
+    new Date(iso).toLocaleString("he-IL", { day: "numeric", month: "numeric",
+      hour: "2-digit", minute: "2-digit" });
+
+  function drawMap(p) {
+    if (!map) {
+      map = L.map("map", { zoomControl: true }).setView([p.lat, p.lng], 15);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19, attribution: "© OpenStreetMap",
+      }).addTo(map);
+    } else {
+      map.setView([p.lat, p.lng], map.getZoom());
+    }
+    if (dot) dot.remove();
+    if (ring) ring.remove();
+    /* עיגול הדיוק מצויר תמיד כשהוא ידוע: נקודה בדיוק של 2 ק"מ היא
+       שכונה, ולהציג אותה כסיכה היא טעות מסוכנת בדיוק כאן. */
+    if (Number.isFinite(p.accuracy) && p.accuracy > 25) {
+      ring = L.circle([p.lat, p.lng], { radius: p.accuracy, color: "#2b6cb0",
+        weight: 1, fillOpacity: .12 }).addTo(map);
+    }
+    dot = L.circleMarker([p.lat, p.lng], { radius: 9, color: "#fff", weight: 3,
+      fillColor: "#b23b3b", fillOpacity: 1 }).addTo(map);
+  }
+
+  function render(data) {
+    const name = data.label || "הם";
+    document.title = `איפה ${name} עכשיו`;
+    $("#title").textContent = `📍 ${name}`;
+
+    const last = data.points[0];
+    const box = $("#state");
+
+    /* הפסקה נבדקת **לפני** היעדר נקודות: כיבוי מוחק את הנקודות, ולכן
+       שיתוף שהופסק מגיע לכאן ריק — ו"עוד לא התקבל מיקום" היה אומר
+       למי שממתין בדיוק את ההפך ממה שקרה. */
+    if (data.endedAt && !last) {
+      box.className = "state";
+      box.innerHTML = "<b>⏹️ השיתוף הופסק</b><span>הופסק ב-" +
+        esc(clock(data.endedAt)) + ". הנקודות נמחקו לבקשת מי ששיתף.</span>";
+      return;
+    }
+
+    if (!last) {
+      box.className = "state is-cold";
+      box.innerHTML = "<b>עוד לא התקבל מיקום</b><span>השיתוף נפתח " +
+        esc(clock(data.startedAt)) + ", ועדיין לא הגיע דיווח.</span>";
+      return;
+    }
+
+    const mins = (Date.now() - Date.parse(last.at)) / 60000;
+    /* "מאוחר" נמדד מול הקצב שהוגדר ולא מול מספר קבוע: שתיקה של עשרים
+       דקות היא שגרה בשיתוף של חצי שעה, וחריגה בשיתוף של חמש דקות. */
+    const late = mins > data.everyMin * 2.5 + 5;
+    const cold = mins > data.everyMin * 8 + 20;
+
+    box.className = "state " + (cold ? "is-cold" : late ? "is-stale" : "is-fresh");
+    const bits = [`דווח ב-${clock(last.at)}`];
+    if (Number.isFinite(last.accuracy)) bits.push(`דיוק ±${Math.round(last.accuracy)} מ׳`);
+    if (Number.isFinite(last.battery)) bits.push(`סוללה ${last.battery}%`);
+
+    box.innerHTML =
+      `<b>${esc(ago(last.at))}</b><span>${esc(bits.join(" · "))}</span>` +
+      (data.endedAt
+        ? `<span>⏹️ השיתוף הופסק ב-${esc(clock(data.endedAt))}.</span>`
+        : cold
+        ? `<span>⚠️ אין דיווח כבר הרבה זמן. הקצב שהוגדר הוא כל ${data.everyMin} דקות.</span>`
+        : late
+        ? `<span>הדיווח מתעכב. הקצב שהוגדר הוא כל ${data.everyMin} דקות.</span>`
+        : `<span>מתעדכן כל ${data.everyMin} דקות כל עוד האפליקציה פתוחה אצלם.</span>`);
+
+    if (last.note) box.innerHTML += `<span>📝 ${esc(last.note)}</span>`;
+
+    drawMap(last);
+
+    $("#acts").innerHTML =
+      `<a class="btn btn--primary" target="_blank" rel="noopener"
+          href="https://www.google.com/maps/search/?api=1&query=${last.lat},${last.lng}">🗺️ פתיחה במפות</a>
+       <button class="btn" id="copy">העתקת הקואורדינטות</button>`;
+    $("#copy").onclick = () => {
+      navigator.clipboard?.writeText(`${last.lat}, ${last.lng}`);
+      $("#copy").textContent = "הועתק ✓";
+    };
+
+    $("#note").textContent =
+      "הדף מתרענן מעצמו. המיקום מגיע מהמכשיר שלהם ומתעדכן רק כשהאפליקציה " +
+      "פתוחה אצלם — שתיקה אינה בהכרח אומרת שמשהו קרה.";
+
+    $("#trail").innerHTML = data.points
+      .slice(0, 12)
+      .map((p) => `<tr><td>${esc(clock(p.at))}</td><td>${esc(ago(p.at))}</td></tr>`)
+      .join("");
+  }
+
+  async function load() {
+    if (!token) {
+      $("#state").className = "state is-cold";
+      $("#state").innerHTML = "<b>קישור חסר</b><span>פתחו את הקישור המלא שנשלח אליכם.</span>";
+      return;
+    }
+    try {
+      const res = await fetch(`/api/where?t=${encodeURIComponent(token)}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "לא נמצא");
+      render(data);
+    } catch (err) {
+      $("#state").className = "state is-cold";
+      $("#state").innerHTML = `<b>לא הצלחנו לטעון</b><span>${esc(err.message)}</span>`;
+    }
+  }
+
+  load();
+  /* רענון כל דקה: מי שפתח את הדף הזה לא רוצה ללחוץ רענון */
+  setInterval(load, 60000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+})();
+</script>
+</body>
+</html>
