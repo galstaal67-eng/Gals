@@ -5408,3 +5408,15 @@ button.rt__next:hover { background: rgba(127, 127, 127, 0.08); }
   font-size: .8rem; color: var(--txt-dim);
 }
 .stage__view b { color: var(--txt); }
+
+/* עריכת פרטי חבורה: שם, מייל ונייד */
+.pp__row--edit { align-items: start; }
+.pp__edit { display: grid; gap: .45rem; min-inline-size: 0; }
+.pp__edit label { display: grid; gap: .2rem; font-size: .76rem; color: var(--txt-dim); }
+.pp__edit input {
+  width: 100%; padding: .45rem .6rem; font: inherit; font-size: .88rem;
+  border: 1px solid var(--line); border-radius: .6rem;
+  background: var(--card); color: inherit;
+}
+.pp__edit-acts { display: flex; gap: .4rem; justify-content: flex-end; }
+.pp__contact.is-missing { color: var(--txt-dim); font-style: italic; opacity: .8; }

@@ -6198,7 +6198,8 @@ ${[marks, line].filter(Boolean).join("\n")}
     const doc = TripStore.list().find((t) => t.id === tripId);
     if (!tripId) return;
 
-    people = { tripId, role: TripMe.role(tripId), parties: [], meId: null, err: "", busy: true };
+    people = { tripId, role: TripMe.role(tripId), parties: [], meId: null,
+               err: "", busy: true, editing: null };
     addKind = null;
     $("#tripsPicker").hidden = true;
     $("#tripsWizard").hidden = true;
@@ -6236,7 +6237,7 @@ ${[marks, line].filter(Boolean).join("\n")}
       </div>
       <p class="pp__trip">${esc(title)}</p>
 
-      ${people.err ? `<p class="wiz__err">${esc(people.err)}</p>` : ""}
+      ${people.err && !people.editing ? `<p class="wiz__err">${esc(people.err)}</p>` : ""}
       ${people.busy ? '<p class="muted sm">טוען…</p>' : ""}
 
       <div class="pp__list">
@@ -6251,6 +6252,30 @@ ${[marks, line].filter(Boolean).join("\n")}
     `;
   }
 
+  /**
+   * בדיקת מייל ונייד לפני השליחה.
+   *
+   * ── למה כאן ולא רק בשרת ──
+   * ‎cleanContact בשרת מחזיר מחרוזת ריקה לערך שאינו תקין, ולא שגיאה.
+   * כלומר מייל עם שגיאת הקלדה לא נדחה — הוא **נמחק בשקט**, ומי
+   * שהקליד אותו רואה שדה ריק ולא מבין למה. הבדיקה כאן הופכת את זה
+   * להודעה.
+   */
+  function contactError(email, phone) {
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return `"${email}" אינו נראה כמו כתובת מייל תקינה.`;
+    }
+    if (phone) {
+      if (!/^[\d\s()+-]+$/.test(phone)) {
+        return "בנייד אפשר ספרות, רווחים, מקפים, סוגריים ו-+ בלבד.";
+      }
+      if ((phone.match(/\d/g) || []).length < 7) {
+        return "מספר נייד קצר מדי — צריך לפחות שבע ספרות.";
+      }
+    }
+    return "";
+  }
+
   function partyRow(x, admin) {
     const me = x.id === people.meId;
     const bits = [
@@ -6261,6 +6286,44 @@ ${[marks, line].filter(Boolean).join("\n")}
     ].filter(Boolean).join("");
 
     const contact = [x.email, x.phone].filter(Boolean).join(" · ");
+    const editing = people.editing === x.id;
+
+    /*
+     * ── עריכת הפרטים ──
+     * מייל ונייד אינם קישוט: מהם נשלחת ההזמנה, ודרך הפרטים של החבורה
+     * הראשונה מאפסים את סיסמת המנהל. מספר שהוקלד עם טעות, או נייד
+     * שהתחלף, היו עד עכשיו בלתי ניתנים לתיקון מהמסך — אפשר היה רק
+     * להסיר את החבורה ולהזמין אותה מחדש, וזה מבטל את הקישור שכבר
+     * נשלח לה.
+     */
+    if (editing) {
+      return `
+        <form class="pp__row pp__row--edit" data-pp-save="${esc(x.id)}">
+          <span class="pp__who">${KIND_ICON[x.kind] || "👤"}</span>
+          <div class="pp__edit">
+            <label>שם החבורה
+              <input type="text" name="label" maxlength="60"
+                     value="${esc(x.label || "")}" placeholder="למשל: חזי ושרון" /></label>
+            <label>מייל
+              <input type="email" name="email" maxlength="120" autocomplete="off"
+                     value="${esc(x.email || "")}" placeholder="example@mail.com" /></label>
+            <label>נייד
+              <input type="tel" name="phone" maxlength="30" autocomplete="off"
+                     value="${esc(x.phone || "")}" placeholder="050-0000000" /></label>
+            <p class="pp__note">
+              שינוי כאן אינו מבטל את הקישור שכבר נשלח להם — הוא רק קובע
+              לאן תישלח ההזמנה הבאה.
+            </p>
+            ${/* השגיאה יושבת בתוך הטופס ולא בראש המסך: מי שלחץ שמירה
+                  מסתכל כאן, והודעה שתופיע מעל הקיפול לא תיקרא */ ""}
+            ${people.err ? `<p class="wiz__err">${esc(people.err)}</p>` : ""}
+            <div class="pp__edit-acts">
+              <button type="button" class="btn btn--sm" data-pp-cancel>ביטול</button>
+              <button type="submit" class="btn btn--sm btn--primary">שמירה</button>
+            </div>
+          </div>
+        </form>`;
+    }
 
     return `
       <div class="pp__row">
@@ -6268,9 +6331,13 @@ ${[marks, line].filter(Boolean).join("\n")}
         <div class="pp__body">
           <b>${esc(x.label || (x.kind === "single" ? "יחיד" : "זוג") + " " + x.no)}</b>
           <span class="pp__tags">${bits}</span>
-          ${contact ? `<span class="pp__contact">${esc(contact)}</span>` : ""}
+          ${contact
+            ? `<span class="pp__contact">${esc(contact)}</span>`
+            : admin ? '<span class="pp__contact is-missing">אין מייל או נייד</span>' : ""}
         </div>
         ${admin ? `<div class="pp__acts">
+          <button class="btn btn--sm" data-pp-edit="${esc(x.id)}"
+             title="שם, מייל ונייד">✏️ פרטים</button>
           ${x.token ? `<button class="btn btn--sm btn--primary" data-pp-send="${esc(x.id)}"
                title="הכנת ההזמנה לשליחה">${x.joinedAt ? "שליחה שוב" : "שליחת הזמנה"}</button>` : ""}
           ${x.role === "admin"
@@ -6423,6 +6490,14 @@ ${[marks, line].filter(Boolean).join("\n")}
       return;
     }
 
+    const ed = e.target.closest("[data-pp-edit]");
+    if (ed) { people.editing = ed.dataset.ppEdit; people.err = ""; return paintPeople(); }
+
+    if (e.target.closest("[data-pp-cancel]")) {
+      people.editing = null;
+      return paintPeople();
+    }
+
     const role = e.target.closest("[data-pp-role]");
     if (role) {
       const x = people.parties.find((q) => q.id === role.dataset.ppRole);
@@ -6445,6 +6520,34 @@ ${[marks, line].filter(Boolean).join("\n")}
   });
 
   $("#tripsPeople").addEventListener("submit", async (e) => {
+    const save = e.target.closest("[data-pp-save]");
+    if (save) {
+      e.preventDefault();
+      const x = people.parties.find((q) => q.id === save.dataset.ppSave);
+      if (!x) return;
+      const f = new FormData(save);
+      const email = String(f.get("email") || "").trim();
+      const phone = String(f.get("phone") || "").trim();
+
+      const bad = contactError(email, phone);
+      if (bad) { people.err = bad; return paintPeople(); }
+
+      try {
+        /* ‎kind ו-role נשלחים כפי שהם: העדכון בשרת כותב את כל השדות,
+           ושליחה חלקית הייתה מאפסת את התפקיד למשתתף. */
+        await TripMe.saveParty(people.tripId, {
+          ...x,
+          label: String(f.get("label") || "").trim(),
+          email, phone,
+        });
+        people.editing = null;
+        return openPeople(people.tripId);
+      } catch (err) {
+        people.err = err.message;
+        return paintPeople();
+      }
+    }
+
     const wa = e.target.closest("[data-pp-wa]");
     if (wa) {
       e.preventDefault();
