@@ -74,6 +74,22 @@ const TripWizard = (() => {
     { k: "refuge", t: "בקתות" }, { k: "mixed", t: "מעורב" },
   ];
 
+  /*
+   * איך מתניידים בתוך העיר.
+   *
+   * זו אינה שאלת סגנון אלא שאלה שמשנה את המסלול: מי שהולך ברגל צריך
+   * יום שכל תחנותיו באותו רובע, ומי שלוקח מוניות יכול לקפוץ בין שני
+   * קצוות העיר באותו בוקר. בלי לשאול, המתכנן מניח — ולרוב מניח הליכה.
+   *
+   * זה גם מה שקובע מתי מסומן קטע כ"נוח יותר במונית" במסלול היומי.
+   */
+  const AROUND = [
+    { k: "walk",    t: "🚶 ברגל" },
+    { k: "transit", t: "🚇 תחבורה ציבורית" },
+    { k: "taxi",    t: "🚕 מוניות" },
+    { k: "mix",     t: "משולב" },
+  ];
+
   /** שלבי האשף, לפי הסדר */
   const STEPS = ["kind", "where", "when", "who", "how"];
   const STEP_TITLE = {
@@ -113,6 +129,9 @@ const TripWizard = (() => {
        */
       parties: [{ kind: "couple", names: ["", ""], email: "", phone: "" }],
       pace: "normal",
+      /* "משולב" אינו "לא ענו" אלא התשובה הסבירה: רוב האנשים הולכים
+         כשקרוב ולוקחים משהו כשרחוק. */
+      getAround: "mix",
       interests: [],
       budget: "mid",
       lodging: "hotel",
@@ -507,6 +526,13 @@ const TripWizard = (() => {
       <div class="wz__chips">${LODGING.map((x) => chip(b.lodging === x.k, `data-wz-lodging="${x.k}"`, x.t)).join("")}</div>
     </div>
 
+    <div class="wz__grp">
+      <span class="wz__lbl">איך אתם אוהבים להתנייד בעיר</span>
+      <div class="wz__chips">${AROUND.map((x) => chip(b.getAround === x.k, `data-wz-around="${x.k}"`, x.t)).join("")}</div>
+      <p class="wz__note">קובע כמה רחוק זו מזו יכולות להיות תחנות באותו יום,
+        וגם מתי המסלול יסמן שקטע נוח יותר במונית.</p>
+    </div>
+
     <label class="wz__fld">מטבע מקומי
       <select data-wz-f="currency">
         ${["€ אירו|€", "$ דולר|$", "£ ליש\"ט|£", "₪ שקל|₪", "₾ לארי|₾"]
@@ -604,6 +630,7 @@ const TripWizard = (() => {
       interests: b.interests,
       budget: b.budget,
       lodging: b.lodging,
+      getAround: b.getAround,
       /* רק בטיול עיר: בשאר הסוגים המסלול נקבע מהשטח ומהמרחקים */
       firstTime: b.kind === "city" ? b.firstTime : null,
       travellers: b.parties.flatMap((p) => p.names).filter((x) => x.trim()).length || 2,
@@ -786,6 +813,9 @@ const TripWizard = (() => {
 
       const lod = t.closest("[data-wz-lodging]");
       if (lod) { b.lodging = lod.dataset.wzLodging; return paint(); }
+
+      const arnd = t.closest("[data-wz-around]");
+      if (arnd) { b.getAround = arnd.dataset.wzAround; return paint(); }
 
       const int = t.closest("[data-wz-int]");
       if (int) {

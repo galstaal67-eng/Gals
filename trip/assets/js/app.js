@@ -2010,7 +2010,10 @@
         data: attrs,
       })}</div>
       <div class="ovs__foot">
-        <span class="ovs__meta">${km}${span ? ` · <i>${esc(span)}</i>` : ""}</span>
+        <span class="ovs__meta">${km}${(() => {
+          const w = walkOfDay(day);
+          return w ? ` · ${walkLabel(w)}` : "";
+        })()}${span ? ` · <i>${esc(span)}</i>` : ""}</span>
         <span class="ov-day__chips">
           ${ovChip("🌤️", "", `data-jwx="${day.n}"`)}
           ${day.hotel?.name ? ovChip("🛏️", day.hotel.name) : ""}
@@ -2135,6 +2138,116 @@
       Math.sin(((b.lat - a.lat) * p) / 2) ** 2 +
       Math.cos(a.lat * p) * Math.cos(b.lat * p) * Math.sin(((b.lng - a.lng) * p) / 2) ** 2;
     return 2 * 6371 * Math.asin(Math.sqrt(s));
+  }
+
+  /* ---------------------- מרחק ההליכה של היום ---------------------- */
+
+  /*
+   * ── מה המספר הזה אומר, ומה לא ──
+   *
+   * זהו **אומדן** ולא מסלול: אין כאן שירות ניתוב, ולכן הוא נגזר מסכום
+   * הקווים האוויריים בין התחנות כפול מקדם. רחוב אינו קו ישר — בעיר עם
+   * רשת רחובות ההליכה בפועל ארוכה ב-20% עד 40% מהקו — ולכן המקדם הוא
+   * 1.3, והמסך כותב "בערך". להציג 4.8 ק"מ מדויקים על בסיס קו אווירי
+   * זה להמציא דיוק שאין.
+   *
+   * ── למה בלקוח ולא מהמתכנן ──
+   * המספר נגזר מהנקודות, והן משתנות: המשתמש מוסיף תחנה, העוזר מחליף
+   * יום, "איתור המקומות" בונה את הרשימה מחדש. מספר שהמודל החזיר פעם
+   * אחת היה מתיישן בשקט בכל אחד מהמקרים האלה.
+   */
+
+  /** 1.3 — רשת רחובות אינה קו ישר */
+  const WALK_FACTOR = 1.3;
+  /** קמ"ש של מטייל: 4 ולא 5, כי עוצרים, מצלמים ומסתכלים */
+  const WALK_KMH = 4;
+
+  /** ימים שבהם התנועה היא על הרגליים */
+  const WALKING_MODE = new Set(["city", "hike"]);
+
+  /**
+   * אומדן ההליכה של היום.
+   *
+   * מחזיר null כשאין מה לומר: פחות משתי תחנות, יום שאינו הליכתי, או
+   * מרחקים שמסגירים שהיום אינו הליכה בכלל (מעבר ל-12 ק"מ בין שתי
+   * תחנות סמוכות זו נסיעה, לא טיול רגלי).
+   */
+  function walkOfDay(day) {
+    if (!day || !WALKING_MODE.has(day.mode)) return null;
+
+    const pts = (day.points || []).filter(
+      (p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lng) && p.type !== "airport"
+    );
+    if (pts.length < 2) return null;
+
+    let km = 0;
+    let longest = 0;
+    let longestFrom = null;
+    let longestTo = null;
+
+    for (let i = 1; i < pts.length; i++) {
+      const leg = kmBetween(pts[i - 1], pts[i]) * WALK_FACTOR;
+      /* רגל ארוכה מדי אינה הליכה — ולכן היום כולו אינו "יום הליכה" */
+      if (leg > 12) return null;
+      km += leg;
+      if (leg > longest) {
+        longest = leg;
+        longestFrom = pts[i - 1].name;
+        longestTo = pts[i].name;
+      }
+    }
+
+    if (km < 0.3) return null;         // מתחת לזה זה לא מרחק, זה אותו רחוב
+
+    return {
+      km: Math.round(km * 10) / 10,
+      minutes: Math.round((km / WALK_KMH) * 60),
+      stops: pts.length,
+      longest: Math.round(longest * 10) / 10,
+      longestFrom, longestTo,
+    };
+  }
+
+  /** "2.4 ק״מ · כשעה" — הטקסט שמופיע בשורת היום */
+  function walkLabel(w) {
+    if (!w) return "";
+    const h = Math.floor(w.minutes / 60);
+    const m = w.minutes % 60;
+    const time =
+      w.minutes < 60 ? `${w.minutes} דק׳`
+      : m === 0 ? (h === 1 ? "כשעה" : `כ-${h} שעות`)
+      : `${h}:${String(m).padStart(2, "0")} ש׳`;
+    return `🚶 ${nfNum.format(w.km)} ק"מ · ${time}`;
+  }
+
+  /**
+   * העדפת ההתניידות של החבורה, מהאשף.
+   *
+   * ברירת המחדל "mix" אינה "לא ענו" אלא התשובה הסבירה: רוב האנשים
+   * הולכים כשקרוב ולוקחים משהו כשרחוק.
+   */
+  const GET_AROUND = {
+    walk:    { label: "ברגל",            icon: "🚶", far: 2.5 },
+    transit: { label: "תחבורה ציבורית",  icon: "🚇", far: 1.5 },
+    taxi:    { label: "מוניות",          icon: "🚕", far: 1.0 },
+    mix:     { label: "משולב",           icon: "🚶", far: 1.8 },
+  };
+
+  const getAround = () => GET_AROUND[TRIP?.brief?.getAround] || GET_AROUND.mix;
+
+  /**
+   * רגל שארוכה מדי ביחס להעדפה.
+   *
+   * זה מה שהופך את השאלה באשף למשהו שמשנה משהו: מי שאמר "מוניות"
+   * מקבל סימון כבר ב-1 ק"מ, ומי שאמר "ברגל" רק ב-2.5.
+   */
+  function walkHint(w) {
+    if (!w || !w.longest) return "";
+    const pref = getAround();
+    if (w.longest <= pref.far) return "";
+    const how = TRIP?.brief?.getAround === "transit" ? "מטרו או אוטובוס" : "מונית";
+    return `הקטע הארוך ביום — ${w.longestFrom} אל ${w.longestTo}, ` +
+           `${nfNum.format(w.longest)} ק"מ — נוח יותר ב${how}.`;
   }
 
   /** תוצאת ההתאמה האחרונה, מוצגת בכרטיס היום שבו היא נעשתה */
@@ -2863,6 +2976,7 @@
         <span>📆 ${fullDate(day.date)}</span>
         <span>${mode.icon} ${esc(mode.label)}</span>
         ${day.drive?.km ? `<span>🚗 ${nfNum.format(day.drive.km)} ק"מ · ${day.drive.hours} ש'</span>` : ""}
+        ${(() => { const w = walkOfDay(day); return w ? `<span>${walkLabel(w)}</span>` : ""; })()}
       </div>
       <p class="peek__sum">${esc(day.summary)}</p>
       <ul class="timeline">${plan}</ul>
@@ -3303,6 +3417,24 @@ ${[marks, line].filter(Boolean).join("\n")}
   function dayBody(day, { full }) {
     const plan = planRowsHTML(day);
 
+    /*
+     * שורת ההליכה של היום.
+     *
+     * מוצגת כאן ולא רק בכותרת, כי כאן מסתכלים כשמחליטים מה לעשות
+     * בבוקר. היא אומרת במפורש שזה אומדן — מרחק קו אווירי כפול 1.3
+     * אינו מסלול מדויק, ואין סיבה להעמיד פנים שכן.
+     */
+    const w = walkOfDay(day);
+    const hint = walkHint(w);
+    const walk = w
+      ? `<div class="day__walk">
+           <b>${walkLabel(w)}</b>
+           <span>אומדן לפי ${w.stops} התחנות של היום, בקו אווירי עם תוספת
+             לרחובות — לא מסלול מדויק.</span>
+           ${hint ? `<span class="day__walk-hint">${esc(hint)}</span>` : ""}
+         </div>`
+      : "";
+
     const tips = day.tips?.length
       ? `<div class="panel">
            <h4>💡 טיפים ליום הזה</h4>
@@ -3314,6 +3446,7 @@ ${[marks, line].filter(Boolean).join("\n")}
 
     return `
       <p class="day__summary">${esc(day.summary || "")}</p>
+      ${walk}
       <ul class="timeline">${plan}</ul>
       <div class="panels">
         ${hotelPanel(day)}
@@ -3555,6 +3688,10 @@ ${[marks, line].filter(Boolean).join("\n")}
                 <span>📆 ${fullDate(day.date)}</span>
                 <span>${mode.icon} ${esc(mode.label)}</span>
                 ${day.drive?.km ? `<span>🚗 ${nfNum.format(day.drive.km)} ק"מ · ${day.drive.hours} ש'</span>` : ""}
+                ${(() => {
+                  const w = walkOfDay(day);
+                  return w ? `<span title="אומדן לפי התחנות, לא מסלול מדויק">${walkLabel(w)}</span>` : "";
+                })()}
                 ${day.hotel ? `<span>🛏️ ${esc(day.hotel.area)}</span>` : ""}
               </span>
             </span>

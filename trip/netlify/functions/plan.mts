@@ -107,6 +107,27 @@ const PACE = {
 /* ------------------------------------------------------------------ */
 
 /** השלד: שורה אחת לכל יום. קצר בכוונה — זו קריאה שצריכה לחזור מהר. */
+/*
+ * איך הם מתניידים בעיר.
+ *
+ * זו ההנחיה היחידה בתדריך שקובעת **מרחק** ולא תוכן, ולכן היא כתובה
+ * במספרים: "קרוב" הוא מילה שכל מודל מפרש אחרת, ויום שבו שתי תחנות
+ * במרחק 4 ק"מ זו מזו הוא יום שונה לגמרי למי שהולך ברגל ולמי שלוקח
+ * מונית.
+ */
+const AROUND = {
+  walk:    "הם מתניידים בעיר ברגל. כל תחנות היום צריכות להיות באותו רובע או " +
+           "ברובעים גובלים, ומרחק סביר בין שתי תחנות עוקבות הוא עד 2 ק\"מ. " +
+           "אם יום דורש מעבר ארוך יותר — כתבו אותו במפורש בלוח הזמנים.",
+  transit: "הם משתמשים בתחבורה ציבורית. אפשר לשלב תחנות רחוקות זו מזו, ובלבד " +
+           "שהמעבר ביניהן נכתב בלוח הזמנים עם אמצעי התחבורה (מטרו, חשמלית, אוטובוס).",
+  taxi:    "הם נוסעים במוניות בתוך העיר. אין מגבלת מרחק בין תחנות, אבל ציינו " +
+           "בלוח הזמנים כשנדרשת נסיעה, וכמה דקות היא לוקחת.",
+  mix:     "הם הולכים ברגל כשקרוב ולוקחים מונית או תחבורה ציבורית כשרחוק. " +
+           "שמרו על מרבית היום בטווח הליכה, וכשנדרש מעבר ארוך — כתבו אותו " +
+           "בלוח הזמנים.",
+} as const;
+
 const SkeletonDay = z.object({
   n: z.number().int(),
   base: z.string().describe("היעד שבו היום הזה מתרחש, כפי שנכתב בתדריך"),
@@ -220,6 +241,7 @@ interface Brief {
   musts: string;
   limits: string;
   lessons: string;
+  getAround: keyof typeof AROUND;
   /* null = לא נשאלו. true = פעם ראשונה ביעד. false = כבר היו שם. */
   firstTime: boolean | null;
 }
@@ -290,6 +312,9 @@ function readBrief(raw: Record<string, unknown>): Brief | string {
     currency: str(raw.currency, 3),
     musts: str(raw.musts, 600),
     limits: str(raw.limits, 600),
+    getAround: (["walk", "transit", "taxi", "mix"] as const).includes(raw.getAround as never)
+      ? (raw.getAround as keyof typeof AROUND)
+      : "mix",
     /* מה שהמשתמש למד בטיולים קודמים, מסגירת הטיול. טקסט חופשי
        שהלקוח כבר הרכיב — ראו TripLessons. */
     lessons: str(raw.lessons, 1200),
@@ -348,6 +373,7 @@ function briefText(b: Brief): string {
     b.backTime ? `שעת היציאה ביום האחרון: ${b.backTime}.` : "",
     `${b.travellers} נוסעים. ${PACE[b.pace]}`,
     b.firstTime === null ? "" : b.firstTime ? VISIT.first : VISIT.again,
+    AROUND[b.getAround],
     b.interests.length ? `מה מעניין אותם: ${b.interests.join(", ")}.` : "",
     BUDGET[b.budget] || "",
     LODGING[b.lodging] ? `לינה: ${LODGING[b.lodging]}.` : "",

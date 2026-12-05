@@ -5420,3 +5420,18 @@ button.rt__next:hover { background: rgba(127, 127, 127, 0.08); }
 }
 .pp__edit-acts { display: flex; gap: .4rem; justify-content: flex-end; }
 .pp__contact.is-missing { color: var(--txt-dim); font-style: italic; opacity: .8; }
+
+/* מרחק ההליכה של היום — אומדן, ונכתב ככזה */
+.day__walk {
+  display: grid; gap: .15rem;
+  margin: .5rem 0 .7rem; padding: .55rem .7rem;
+  border: 1px solid var(--line); border-inline-start: 3px solid var(--moss);
+  border-radius: .7rem; background: var(--card);
+}
+.day__walk b { font-size: .95rem; }
+.day__walk span { font-size: .76rem; color: var(--txt-dim); line-height: 1.5; }
+.day__walk-hint { color: var(--gold) !important; font-weight: 600; }
+[data-theme="light"] .day__walk-hint { color: #8a5a12 !important; }
+
+/* ההסבר מתחת לשאלת ההתניידות באשף */
+.wz__note { margin: .25rem 0 0; font-size: .76rem; line-height: 1.5; color: var(--txt-dim); }
