@@ -115,18 +115,43 @@
   /*  ערכת נושא                                                           */
   /* ==================================================================== */
 
+  /*
+   * שלוש ערכות, במעגל: בהיר → כהה → ניאון → בהיר.
+   *
+   * ‎label הוא מה שהכפתור מראה — הסמל של הערכה שתגיע בהקשה הבאה, לא
+   * של הנוכחית. זה מה שהופך כפתור יחיד לצפוי: מה שרואים הוא מה
+   * שיקרה.
+   */
+  const THEMES = [
+    { k: "light", icon: "☀️", name: "בהיר",  bar: "#f4f6fa" },
+    { k: "dark",  icon: "🌙", name: "כהה",   bar: "#080d14" },
+    { k: "neon",  icon: "✦",  name: "ניאון", bar: "#050a1c" },
+  ];
+
+  const themeAt = (k) => THEMES.find((t) => t.k === k) || THEMES[0];
+
   function applyTheme() {
-    document.documentElement.dataset.theme = state.theme;
-    $("#themeToggle").textContent = state.theme === "dark" ? "🌙" : "☀️";
+    const now = themeAt(state.theme);
+    document.documentElement.dataset.theme = now.k;
+
+    const next = THEMES[(THEMES.indexOf(now) + 1) % THEMES.length];
+    const btn = $("#themeToggle");
+    if (btn) {
+      btn.textContent = next.icon;
+      btn.title = `מעבר לערכת ${next.name}`;
+      btn.setAttribute("aria-label", `ערכת צבעים: ${now.name}. מעבר ל${next.name}`);
+    }
+
     /* פס הכתובת של הדפדפן הולך אחרי האפליקציה ולא אחרי מערכת ההפעלה:
        למשתמש יש כאן מתג משלו, וסרגל כהה מעל אפליקציה בהירה הוא פשוט
        לא נכון. */
     const bar = document.querySelector('meta[name="theme-color"]');
-    if (bar) bar.setAttribute("content", state.theme === "dark" ? "#080d14" : "#f4f6fa");
+    if (bar) bar.setAttribute("content", now.bar);
   }
 
   $("#themeToggle").addEventListener("click", () => {
-    state.theme = state.theme === "dark" ? "light" : "dark";
+    const i = THEMES.indexOf(themeAt(state.theme));
+    state.theme = THEMES[(i + 1) % THEMES.length].k;
     applyTheme();
     save();
   });

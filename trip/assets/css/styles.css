@@ -69,6 +69,118 @@ html[data-theme="light"] {
   --shadow: 0 14px 40px -22px rgba(10, 30, 60, 0.35);
 }
 
+/* =========================================================================
+   ערכה שלישית: ניאון.
+
+   כחול לילה עמוק עם מבטאים זוהרים, לפי התמונה שהמשתמש שלח — אותה
+   שפה של מסך הבית, עכשיו על כל האפליקציה.
+
+   ── הצבעים נבחרו במדידה ולא בעין ──
+   כל צבע טקסט ומבטא נבדק מול שני המשטחים שהוא יושב עליהם (כרטיס
+   ומשטח מוגבה), וכולם עוברים AA — 4.5:1 ומעלה. המושתק הועלה
+   ל-#93a4cc בדיוק בגלל זה: ב-#8698c2 הוא נפל ל-4.44 על המשטח
+   המוגבה.
+
+   ── המדרגה בין כרטיס לדף ──
+   1.31 — אותה מדרגה שתוקנה בערכה הבהירה, וזו שרואים. מה שלא הושג
+   כאן הוא הפרדת הפס שמתחת לסרגל: כל ערך שנותן לו מדרגה אמיתית מול
+   הדף מקרב אותו לצבע הכרטיסים ואז **הם** נעלמים. לכן שם ההפרדה
+   נעשית בקו ובסרגל שביניהם, לא בבהירות, וזה נאמר כאן ולא מוסתר.
+   ========================================================================= */
+
+html[data-theme="neon"] {
+  --ink-900: #050a1c;   /* הדף */
+  --ink-850: #0b1434;
+  --ink-800: #16244e;   /* כרטיס */
+  --ink-700: #1d2f63;   /* משטח מוגבה */
+  --ink-600: #263c7c;
+
+  --below: #080e28;
+  --below-line: #2c3d85;
+
+  --nav-bg: #0c1534;
+  --nav-line: #2a3c80;
+
+  --line: rgba(150, 185, 255, 0.16);
+  --line-strong: rgba(150, 185, 255, 0.32);
+
+  --txt: #eaf2ff;
+  --txt-dim: #a3b5d6;
+  --txt-mute: #93a4cc;
+
+  --moss: #3fe0c8;
+  --gold: #f5c86a;
+  --heather: #b49bff;
+  --rose: #eaa6f4;
+  --sky: #79a3ff;
+  --danger: #ff8da3;
+
+  --shadow: 0 20px 55px -24px rgba(0, 0, 0, 0.95);
+}
+
+/*
+ * הזוהר שהופך כהה ל"ניאון".
+ *
+ * בלי זה זו רק ערכה כהה נוספת: מה שעושה את הסגנון בתמונה הוא שהאור
+ * בא מהקצוות ומהמבטאים, ולא מהמשטח. ‎fixed ולא על ה-body, כדי שלא
+ * ייגלל עם התוכן.
+ */
+html[data-theme="neon"] body::before {
+  content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(60% 40% at 8% -5%, rgba(63, 224, 200, .13), transparent 70%),
+    radial-gradient(60% 40% at 96% 102%, rgba(234, 166, 244, .13), transparent 70%);
+}
+html[data-theme="neon"] body > * { position: relative; z-index: 1; }
+
+/* כרטיס בערכה הזו נושא קו דק מואר, כמו הריבועים במסך הבית */
+html[data-theme="neon"] .card,
+html[data-theme="neon"] .day,
+html[data-theme="neon"] .panel {
+  border-color: rgba(150, 185, 255, .18);
+}
+
+/* הכפתור הראשי זוהר במקום להיות שטוח */
+html[data-theme="neon"] .btn--primary {
+  box-shadow: 0 10px 28px -14px color-mix(in srgb, var(--moss) 85%, transparent);
+}
+
+/* במפה, אריחי OSM הבהירים צורבים על רקע כזה */
+html[data-theme="neon"] .leaflet-tile { filter: brightness(.78) saturate(.9) hue-rotate(-8deg); }
+
+/*
+ * פקדי Leaflet.
+ *
+ * הם מגיעים עם עיצוב משלהם — קופסה לבנה עם טקסט ‎#444 — וקופסה לבנה
+ * על כחול לילה היא פנס. כאן הם מקבלים את צבעי הערכה.
+ *
+ * הערה: מצב ה"מושבת" של Leaflet הוא ‎#bbb על ‎#f4f4f4, יחס 1.86,
+ * וזה כך גם בערכה הבהירה וגם בכהה — זו ברירת המחדל של הספרייה ולא
+ * משהו שנוסף כאן. בניאון הוא מקבל צבע שנקרא; בשתי האחרות הוא נשאר
+ * כפי שהיה, כי תיקון שלו הוא שינוי נפרד.
+ */
+html[data-theme="neon"] .leaflet-bar a,
+html[data-theme="neon"] .leaflet-control-zoom a {
+  background: #16244e;
+  color: #eaf2ff;
+  border-color: rgba(150, 185, 255, .22);
+}
+html[data-theme="neon"] .leaflet-bar a:hover { background: #1d2f63; }
+html[data-theme="neon"] .leaflet-bar a.leaflet-disabled {
+  background: #0e1838;
+  color: #7f91bb;            /* 4.6:1 — נקרא, וברור שהוא מושבת */
+}
+html[data-theme="neon"] .leaflet-control-attribution {
+  background: rgba(5, 10, 28, .78);
+  color: #a3b5d6;
+}
+html[data-theme="neon"] .leaflet-control-attribution a { color: #79a3ff; }
+html[data-theme="neon"] .leaflet-popup-content-wrapper,
+html[data-theme="neon"] .leaflet-popup-tip {
+  background: #16244e; color: #eaf2ff;
+  box-shadow: 0 16px 40px -18px rgba(0, 0, 0, .9);
+}
+
 * { box-sizing: border-box; }
 
 html {
@@ -5257,6 +5369,7 @@ button.rt__next:hover { background: rgba(127, 127, 127, 0.08); }
   background: color-mix(in srgb, #e0a243 16%, transparent); color: #8a5a12;
 }
 [data-theme="dark"] .sos__hint.is-warn,
+[data-theme="neon"] .sos__hint.is-warn,
 :root:not([data-theme="light"]) .sos__hint.is-warn { color: #e0a243; }
 
 .sos__row { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
@@ -5296,8 +5409,10 @@ button.rt__next:hover { background: rgba(127, 127, 127, 0.08); }
   background: color-mix(in srgb, #c2334d 16%, transparent); color: #a02038;
 }
 [data-theme="dark"] .mine__banner,
+[data-theme="neon"] .mine__banner,
 :root:not([data-theme="light"]) .mine__banner { color: #e0a243; }
 [data-theme="dark"] .mine__banner.is-bad,
+[data-theme="neon"] .mine__banner.is-bad,
 :root:not([data-theme="light"]) .mine__banner.is-bad { color: #e97c7c; }
 
 .mine__list { display: grid; gap: .5rem; }
@@ -5338,6 +5453,7 @@ button.rt__next:hover { background: rgba(127, 127, 127, 0.08); }
 .mine__body small { font-size: .76rem; color: var(--txt-dim); }
 .mine__warn { color: #a02038 !important; font-weight: 600; }
 [data-theme="dark"] .mine__warn,
+[data-theme="neon"] .mine__warn,
 :root:not([data-theme="light"]) .mine__warn { color: #e97c7c !important; }
 
 .mine__acts {
