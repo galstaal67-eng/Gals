@@ -806,7 +806,13 @@ const TripAI = (() => {
         send();
       });
 
-    $("#aiBtn").addEventListener("click", open);
+    /* הכפתור הצף של העוזר אוחד עם "חבר": הפתיחה היא עכשיו מתוך
+       הקוביה, דרך [data-ai-open]. הקישור ל-#aiBtn נשאר למקרה שהוא
+       קיים בדף — אבל אינו מניח זאת, אחרת טעינת הדף נופלת. */
+    $("#aiBtn")?.addEventListener("click", open);
+    document.addEventListener("click", (e) => {
+      if (e.target.closest("[data-ai-open]")) open();
+    });
       $("#aiClose").addEventListener("click", close);
       $("#aiCancel").addEventListener("click", close);
       $("#aiReject").addEventListener("click", close);

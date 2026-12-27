@@ -1546,6 +1546,8 @@
         ${foundHTML()}
       </div>
       <div class="now__acts">
+        <button class="btn btn--sm btn--primary" data-ai-open
+                title="שאלה חופשית על הטיול, או בקשה לשינוי">✨ העוזר</button>
         ${!TripWatch.unseen() && TripWatch.found().length
           ? `<button class="btn btn--sm now__bell" data-found-list="1"
                title="ההתראות שנסגרו">⚠️<span>${TripWatch.found().length}</span></button>`
@@ -7308,6 +7310,7 @@ ${[marks, line].filter(Boolean).join("\n")}
           return;
         }
         if (item.id === "people") return openPeople(TripStore.activeId());
+        if (item.id === "sos") return openSOS();
 
         const el = item.tab && $("#" + item.tab);
         if (el) {

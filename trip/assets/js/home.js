@@ -41,12 +41,9 @@ const TripHome = (() => {
    */
   const GROUPS = [
     /*
-     * מבט על הוא ריבוע בפני עצמו, ולא פריט בתוך "התכנון".
-     *
-     * הוא אינו קטגוריה אלא **הטיול עצמו** — מה שרוצים לראות ראשון
-     * כשפותחים את האפליקציה. אין לו תת-קטגוריות, ולכן הקשה עליו
-     * נכנסת מיד במקום לפרוש רשימה. הוא נפרש על כל הרוחב בראש המסך,
-     * כי זו גם התשובה לשאלה "איפה אנחנו בטיול" וגם הדרך פנימה.
+     * מבט על הוא הטיול עצמו, ולכן הוא גם הבית של מה שמתאר אותו:
+     * התרשים, לוח הזמנים של כל יום, והמפה. שלושתם עונים על אותה
+     * שאלה בשלוש רמות זום.
      */
     {
       id: "overview",
@@ -54,39 +51,33 @@ const TripHome = (() => {
       line: "הטיול כולו, יום אחר יום",
       shape: "globe",
       grad: ["#4fd4e8", "#3f7ff0"],
-      phase: null,
+      phase: "planning",
       go: "over",
-      tab: null,                 /* מבט על יושב מעל הלשוניות, לא בתוכן */
-      items: [],
+      items: [
+        { id: "over",  tab: null,        name: "מבט על" },
+        { id: "route", tab: "tab-route", name: "מסלול יומי" },
+        { id: "map",   tab: "tab-map",   name: "מפה" },
+      ],
     },
     /*
-     * טיסות, מאותה סיבה: זה לא "קטגוריה" אלא דבר אחד שמחפשים בשעה
-     * מדויקת — מתי ההמראה, מאיזה טרמינל, ואיפה כרטיס העלייה. תפריט
-     * ביניים בדרך לשם הוא חיכוך בדיוק ברגע הלא נכון.
+     * טיסות וכסף יחד.
+     *
+     * אלה שלושת הדברים שעולים כסף ושמזמינים מראש: הטיסה, האומדן
+     * שתוכנן, ומה ששולם בפועל. "תכנון עלויות" הצטרף לכאן מהקבוצה
+     * הקודמת — הוא ההמשך הישיר של "הוצאות בפועל", ולא של המסלול.
      */
     {
-      id: "flights",
-      name: "טיסות",
-      line: "הלוך, חזור וכרטיסי העלייה",
+      id: "money",
+      name: "טיסות והוצאות",
+      line: "מה הזמנו, כמה תכננו, וכמה שילמנו",
       shape: "dart",
       grad: ["#5b8cf7", "#6c5cf0"],
       phase: null,
       go: "flights",
-      tab: "tab-flights",
-      items: [],
-    },
-    {
-      id: "plan",
-      name: "התכנון",
-      line: "לאן, מתי, ומה עושים בכל יום",
-      shape: "strip",
-      grad: ["#7ae8b8", "#3fc9d8"],
-      phase: "planning",
-      go: "route",
       items: [
-        { id: "route", tab: "tab-route",  name: "מסלול יומי" },
-        { id: "map",   tab: "tab-map",    name: "מפה" },
-        { id: "cost",  tab: "tab-cost",   name: "תכנון עלויות" },
+        { id: "flights",  tab: "tab-flights",  name: "טיסות" },
+        { id: "cost",     tab: "tab-cost",     name: "תכנון עלויות" },
+        { id: "expenses", tab: "tab-expenses", name: "הוצאות בפועל" },
       ],
     },
     {
@@ -102,18 +93,25 @@ const TripHome = (() => {
         { id: "docs", tab: "tab-docs", name: "מסמכים" },
       ],
     },
+    /*
+     * החירום יושב כאן, ולא ככפתור צף.
+     *
+     * הכפתור הורד לבקשת המשתמש. זה מרחיק את מוקדי החירום מהקשה אחת
+     * לשתיים, ולכן הוא דווקא **ראשון** בקבוצה הזו ולא אחרון: אם כבר
+     * שתי הקשות, שתיהן צריכות להיות בלי חיפוש.
+     */
     {
       id: "live",
       name: "בטיול",
-      line: "איפה אנחנו עכשיו, ומה כבר שילמנו",
+      line: "איפה אנחנו עכשיו, ומה עושים אם משהו קרה",
       shape: "radar",
       grad: ["#3fe0c8", "#2bb3d4"],
       phase: "during",
       go: "live",
       items: [
-        { id: "live",     tab: "tab-live",     name: "עכשיו" },
-        { id: "food",     tab: "tab-food",     name: "אוכל בסביבה" },
-        { id: "expenses", tab: "tab-expenses", name: "הוצאות בפועל" },
+        { id: "sos",  tab: null,       name: "🆘 חירום" },
+        { id: "live", tab: "tab-live", name: "עכשיו" },
+        { id: "food", tab: "tab-food", name: "אוכל בסביבה" },
       ],
     },
     {
@@ -122,7 +120,7 @@ const TripHome = (() => {
       line: "מי נוסע, מה מבקשים, ומה לשפר",
       shape: "bubble",
       grad: ["#e79bf2", "#f0b48a"],
-      phase: "any",
+      phase: null,
       go: "chat",
       items: [
         { id: "chat",   tab: "tab-chat", name: "שיחת התכנון" },
@@ -132,13 +130,7 @@ const TripHome = (() => {
     },
   ];
 
-  /* כל הפריטים בשטוח — כדי למצוא אחד לפי מזהה */
-  /* כולל ריבוע בלי תת-קטגוריות: הקשה עליו צריכה למצוא יעד */
-  const ALL = GROUPS.flatMap((g) =>
-    g.items.length
-      ? g.items.map((x) => ({ ...x, group: g.id }))
-      : [{ id: g.go, tab: g.tab ?? null, name: g.name, group: g.id }]
-  );
+  const ALL = GROUPS.flatMap((g) => g.items.map((x) => ({ ...x, group: g.id })));
 
   /*
    * הצורות, בשפה של התמונה: מילוי גרדיאנט וקווים דקיקים מעליו.
@@ -198,10 +190,8 @@ const TripHome = (() => {
   function groupHTML(g) {
     const [a, b] = g.grad;
     const gid = `hm-${g.id}`;
-    const solo = !g.items.length;            // ריבוע בלי תת-קטגוריות
     const hot = g.phase !== null && host?.phaseOf?.() === g.phase;
-    const here = g.items.some((x) => x.id === host?.currentOf?.())
-      || (solo && g.go === host?.currentOf?.());
+    const here = g.items.some((x) => x.id === host?.currentOf?.());
 
     /*
      * ריבוע **אחד** פתוח, לא שניים.
@@ -212,7 +202,7 @@ const TripHome = (() => {
      * בשורה עצמה.
      */
     const anyHot = GROUPS.some((x) => x.phase !== null && host?.phaseOf?.() === x.phase);
-    const open = !solo && (openId === g.id || (openId === null && (hot || (!anyHot && here))));
+    const open = openId === g.id || (openId === null && (hot || (!anyHot && here)));
 
     /* הסכום של הסימונים שבפנים, כדי שריבוע סגור לא יסתיר שמחכים לו */
     const sum = g.items.reduce((n, x) => n + (host?.badgeOf?.(x) || 0), 0);
@@ -233,7 +223,7 @@ const TripHome = (() => {
       <section class="hm__sq${hot ? " is-hot" : ""}${here ? " is-here" : ""}${open ? " is-open" : ""}"
                style="--a:${a};--b:${b}">
         <button type="button" class="hm__head"
-                ${solo || open ? `data-home-go="${esc(g.go)}"` : `data-home-open="${esc(g.id)}"`}>
+                ${open ? `data-home-go="${esc(g.go)}"` : `data-home-open="${esc(g.id)}"`}>
           <span class="hm__art" aria-hidden="true">
             <svg viewBox="0 0 100 100" role="presentation">
               <defs><linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1">

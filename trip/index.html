@@ -844,10 +844,13 @@
 <!-- החבר/ה: הפינה הנגדית לעוזר ולמראה, ומעליו הדמות ההולכת. הכפתור
      מסמן בעצמו כשבקוביה יש התראה — אחרת הסתרת הקוביה הייתה משתיקה
      בדיוק את הרגעים שבשבילם היא נבנתה. -->
+<!-- "חבר" ו"עוזר" היו שני כפתורים צפים, והם אותו תפקיד מזוויות
+     שונות: מה רלוונטי עכשיו, ומה לשאול על זה. עכשיו כפתור אחד פותח
+     את הקוביה, ובתוכה כפתור שמעביר לעוזר. -->
 <button class="fab fab--buddy" id="buddyBtn" aria-expanded="false" aria-controls="nowBox"
-        title="מה רלוונטי עכשיו — היום, הטיסה, הכרטיס" hidden>
-  <span class="fab__icon" aria-hidden="true">🧑‍🤝‍🧑</span>
-  <span class="fab__text">חבר</span>
+        title="מה רלוונטי עכשיו, ושאלה לעוזר" hidden>
+  <span class="fab__icon" aria-hidden="true">✨</span>
+  <span class="fab__text">עוזר</span>
 </button>
 
 <!-- חירום. אדום, תמיד גלוי, ובצד הנגדי לעוזר כדי שלא ילחצו עליו
@@ -859,12 +862,6 @@
         aria-label="חזרה למסך הבית">
   <span class="fab__icon" aria-hidden="true">⊞</span>
   <span class="fab__text">בית</span>
-</button>
-
-<button class="fab fab--sos" id="sosBtn" title="מוקדי חירום ומיקום"
-        aria-label="חירום" aria-haspopup="dialog">
-  <span class="fab__icon" aria-hidden="true">🆘</span>
-  <span class="fab__text">חירום</span>
 </button>
 
 <!-- דלת הניהול: כל זוג שיש לו את סיסמת הטיול נכנס, ויוצא בלחיצה.
@@ -890,11 +887,6 @@
     <div class="sos__body" id="sosBody"></div>
   </div>
 </div>
-
-<button class="fab" id="aiBtn" title="שינוי חופשי בעזרת AI" aria-label="עוזר הטיול">
-  <span class="fab__icon" aria-hidden="true">✨</span>
-  <span class="fab__text">עוזר</span>
-</button>
 
 <!-- המרת מטבע: כפתור קטן מעל כפתור העוזר, וחלונית שנפתחת במקום -->
 <button class="fab fab--fx" id="fxBtn" title="המרת מטבע" aria-label="המרת מטבע"
