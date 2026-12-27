@@ -326,6 +326,20 @@
   <!-- שלב התכנון: פתוח לשינויים, או סגור ובהכנות. ראו renderStage. -->
   <div class="stage" id="stageBar" hidden></div>
 
+  <!-- מסך הבית: ארבעה ריבועים, ארבעה צרכים. ראו home.js. -->
+  <div class="hm" id="homeView" hidden>
+    <div class="hm__sheet" role="dialog" aria-modal="true" aria-labelledby="homeTitle">
+      <div class="hm__top">
+        <div>
+          <h2 id="homeTitle">מה עושים עכשיו?</h2>
+          <p id="homeSub"></p>
+        </div>
+        <button class="hm__x" data-home-close aria-label="סגירה">✕</button>
+      </div>
+      <div class="hm__grid" id="homeGrid"></div>
+    </div>
+  </div>
+
   <!-- הבסיס: הגרסה שהוסכם עליה, ומה השתנה מאז. זה מה שהופך את לולאת
        התכנון למשהו שאפשר לנסות בו דברים — יש לאן לחזור. ראו
        renderBase ב-app.js. -->
@@ -390,6 +404,10 @@
     <button class="tab" role="tab" id="tab-expenses" aria-controls="view-expenses" aria-selected="false">💸 הוצאות בפועל</button>
     <button class="tab" role="tab" id="tab-info"     aria-controls="view-info"     aria-selected="false">ℹ️ מידע וציוד</button>
     <span class="nav__spacer"></span>
+    <!-- ⊞ פותח את מסך הבית מכל מקום באפליקציה. ראשון בשורה, כי זו
+         נקודת ההתחלה ולא עוד הגדרה. -->
+    <button class="icon-btn icon-btn--home" id="homeBtn" title="כל הפרקים"
+            aria-label="מסך הבית" aria-expanded="false" aria-controls="homeView">⊞</button>
     <button class="icon-btn" id="tripsBtn" title="הטיולים שלי" aria-label="מעבר בין טיולים">🧳</button>
     <button class="icon-btn" id="themeToggle" title="מצב בהיר / כהה" aria-label="החלפת ערכת צבעים">🌙</button>
     <button class="icon-btn" id="printBtn" title="הדפסה" aria-label="הדפסה">🖨️</button>
@@ -889,6 +907,7 @@
 <script src="assets/vendor/leaflet/leaflet.js"></script>
 <script src="assets/js/me.js"></script>
 <script src="assets/js/lessons.js"></script>
+<script src="assets/js/home.js"></script>
 <script src="assets/js/sos.js"></script>
 <script src="assets/js/api.js"></script>
 <script src="assets/js/trips.js"></script>

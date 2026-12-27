@@ -7141,6 +7141,111 @@ ${[marks, line].filter(Boolean).join("\n")}
     if (tag && wrap) wrap.lessons[Number(tag.dataset.wrapTag)].touched = true;
   }, true);
 
+  /* ---------------------------- מסך הבית ---------------------------- */
+
+  /*
+   * החיבור בין הריבועים לאפליקציה.
+   *
+   * ‎home.js אינו יודע דבר על הטיול — הוא מקבל ארבע פונקציות ומצייר.
+   * זה מה שמאפשר לו להישאר קובץ שמדבר על פריסה בלבד, וכאן יושב כל מה
+   * שתלוי במצב: לאן הקשה מובילה, מה מחכה, ואיפה הטיול נמצא היום.
+   */
+
+  /** מזהה הפרק שפתוח עכשיו, בשפה של מסך הבית */
+  function homeCurrent() {
+    if (TripHome?.isOpen?.()) return null;
+    const on = tabs.find((t) => t.getAttribute("aria-selected") === "true");
+    const byTab = TripHome.ALL.find((x) => x.tab === on?.id);
+    return byTab?.id || null;
+  }
+
+  /**
+   * השלב שהטיול נמצא בו.
+   *
+   * זה מה שקובע איזה ריבוע מודגש: לפני היציאה מדגישים את ההכנות,
+   * ומהיום הראשון ואילך את מה שקורה בשטח. טיול שנגמר אינו מדגיש דבר
+   * — אין בו "עכשיו".
+   */
+  function homePhase() {
+    /* ריבוע אחד מודגש, לא שניים. שני "עכשיו" על המסך אינם מכוונים
+       לכלום — הם רק אומרים שהאפליקציה לא החליטה.
+
+       **הלוח גובר על הדגל.** טיול שתאריכיו התחילו הוא טיול שנוסעים
+       בו, גם אם מנהל הטיול מעולם לא לחץ "פתיחת הטיול" — מי שעומד
+       בזאגרב צריך את "עכשיו", לא את "מבט על". */
+    if ((TRIP?.stage || "ready") === "closed") return "none";
+
+    const days = TRIP?.days || [];
+    const t = todayISO();
+    if (days.length) {
+      if (t > days[days.length - 1].date) return "none";
+      if (t >= days[0].date) return "during";
+    }
+    /* לפני היציאה: שלב התכנון הוא מה שקובע אם עוד בונים או כבר אורזים */
+    return (TRIP?.stage || "ready") === "planning" ? "planning" : "before";
+  }
+
+  /** המספר שיושב על פרק שמחכה לו משהו */
+  function homeBadge(item) {
+    if (item.id === "chat") {
+      return typeof TripChat !== "undefined" ? TripChat.openCount() : 0;
+    }
+    if (item.id === "docs") {
+      /* מסמכים של היום — זה מה שמחפשים בשער ובכניסה לאולם */
+      const n = TRIP?.days?.find((d) => d.date === todayISO())?.n;
+      return n ? (docsCache || []).filter((d) => Number(d.dayN) === n).length : 0;
+    }
+    if (item.id === "tips") {
+      return (TRIP?.improvements || []).filter((i) => i.status !== "applied").length;
+    }
+    if (item.id === "expenses") {
+      /* הוצאות שעדיין לא קוזזו — כלומר מישהו חייב למישהו */
+      return 0;
+    }
+    return 0;
+  }
+
+  /** שורת המשנה: איפה אנחנו, במשפט */
+  function homeSubtitle() {
+    if (!TRIP) return "";
+    const days = TRIP.days || [];
+    const t = todayISO();
+    const i = days.findIndex((d) => d.date === t);
+    if (i >= 0) return `${esc(TRIP.meta?.title || "")} · יום ${days[i].n} מתוך ${days.length}`;
+    if (days.length && t < days[0].date) {
+      const left = Math.round((Date.parse(days[0].date) - Date.parse(t)) / 864e5);
+      return `${TRIP.meta?.title || ""} · ${left === 1 ? "מחר יוצאים" : `עוד ${left} ימים ליציאה`}`;
+    }
+    return TRIP.meta?.title || "";
+  }
+
+  function initHome() {
+    if (typeof TripHome === "undefined") return;
+    TripHome.init({
+      currentOf: homeCurrent,
+      phaseOf: homePhase,
+      badgeOf: homeBadge,
+      subtitle: homeSubtitle,
+
+      onPick(item) {
+        /* שני פריטים אינם לשוניות: מבט העל יושב מעליהן, ו"מי בטיול"
+           הוא חלון. השאר הם בחירת לשונית פשוטה. */
+        if (item.id === "over") {
+          selectTab($("#tab-route"));
+          $(".overview")?.scrollIntoView({ behavior: "smooth", block: "start" });
+          return;
+        }
+        if (item.id === "people") return openPeople(TripStore.activeId());
+
+        const el = item.tab && $("#" + item.tab);
+        if (el) {
+          selectTab(el);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+      },
+    });
+  }
+
   /* ---------------------------- מסך הפתיחה ---------------------------- */
 
   const overlay = () => $("#tripsOverlay");
@@ -8359,6 +8464,7 @@ ${[marks, line].filter(Boolean).join("\n")}
     /* שיתוף מיקום שורד רענון של הדף: סגירה בטעות לא מכבה אותו בשקט */
     TripSOS.resume();
     markSOS();
+    initHome();
     if (typeof TripAbout !== "undefined") TripAbout.init();
     if (typeof TripChat !== "undefined") {
       TripChat.init({
