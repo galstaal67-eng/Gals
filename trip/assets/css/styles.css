@@ -122,16 +122,26 @@ html[data-theme="neon"] {
  * הזוהר שהופך כהה ל"ניאון".
  *
  * בלי זה זו רק ערכה כהה נוספת: מה שעושה את הסגנון בתמונה הוא שהאור
- * בא מהקצוות ומהמבטאים, ולא מהמשטח. ‎fixed ולא על ה-body, כדי שלא
- * ייגלל עם התוכן.
+ * בא מהקצוות ומהמבטאים, ולא מהמשטח.
+ *
+ * ── למה זה רקע ולא שכבה ──
+ * הגרסה הראשונה כאן הייתה ‎body::before עם ‎z-index:0, ואחריה
+ * ‎body > * { position:relative; z-index:1 } כדי שהתוכן יהיה מעליה.
+ * זו הייתה תקלה אמיתית: הכלל השני יוצר **הקשר ערימה** בכל ילד ישיר
+ * של body, וסרגל הלשוניות — שהוא sticky עם z-index 900 — נלכד בתוך
+ * אחד מהם. התוצאה: במסך המפה הסקשן של המפה נצבע מעל הסרגל, ואי
+ * אפשר היה להקיש על לשונית. נתפס בבדיקת הקשה אמיתית, לא בעין.
+ *
+ * ‎background-attachment: fixed נותן בדיוק את אותו זוהר שאינו נגלל,
+ * בלי ליצור שכבה ובלי לגעת ב-z-index של אף אחד.
  */
-html[data-theme="neon"] body::before {
-  content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
-  background:
+html[data-theme="neon"] body {
+  background-image:
     radial-gradient(60% 40% at 8% -5%, rgba(63, 224, 200, .13), transparent 70%),
     radial-gradient(60% 40% at 96% 102%, rgba(234, 166, 244, .13), transparent 70%);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
 }
-html[data-theme="neon"] body > * { position: relative; z-index: 1; }
 
 /* כרטיס בערכה הזו נושא קו דק מואר, כמו הריבועים במסך הבית */
 html[data-theme="neon"] .card,
@@ -5746,3 +5756,28 @@ button.rt__next:hover { background: rgba(127, 127, 127, 0.08); }
 @media (prefers-reduced-motion: reduce) {
   .hm, .hm__sq { transition: none; }
 }
+
+/*
+ * כפתור החזרה לבית.
+ *
+ * במרכז התחתית, בין "חבר" ל"עוזר". זו פעולת הניווט המרכזית מאז
+ * שמסך הבית הוא נקודת הפתיחה, והיא חייבת להיות באותו מקום בכל מסך —
+ * לא בכותרת, שנגללת מהעין.
+ */
+.fab--home2 {
+  inset-inline-start: 50%;
+  inset-inline-end: auto;
+  transform: translateX(50%);
+  inset-block-end: calc(18px + env(safe-area-inset-bottom));
+  padding: .5rem .9rem;
+  font-size: .82rem;
+  background: var(--ink-700);
+  border-color: var(--line-strong);
+  color: var(--txt);
+}
+[data-theme="light"] .fab--home2 { color: var(--txt); }
+.fab--home2:hover { transform: translateX(50%) translateY(-2px); }
+.fab--home2:active { transform: translateX(50%); }
+
+/* כשמסך הבית פתוח אין לאן לחזור, והכפתורים הצפים רק מסתירים אותו */
+body.is-home .fab { display: none; }

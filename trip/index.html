@@ -1,16 +1,35 @@
 <!DOCTYPE html>
 <!-- בהיר כברירת מחדל, וכאן ולא רק ב-JS: הדף נצבע לפני שהסקריפט
      רץ, ובלי זה הפתיחה הראשונה מהבהבת בכהה -->
-<html lang="he" dir="rtl" data-theme="light">
+<html lang="he" dir="rtl" data-theme="neon">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>טביליסי · 24–29.11.2026</title>
   <meta name="description" content="מסלול טיול מפורט לשישה ימים בטביליסי: העיר העתיקה ובתי המרחץ, קזבגי והכביש הצבאי הגאורגי, מצחתה וגורי — עם מפה אינטראקטיבית, תכנון עלויות וניהול הוצאות משותף." />
-  <meta name="color-scheme" content="dark light" />
   <!-- מתעדכן ב-applyTheme לפי הערכה שנבחרה באפליקציה, ולא לפי
        העדפת מערכת ההפעלה: למשתמש יש כאן מתג משלו -->
-  <meta name="theme-color" content="#f4f6fa" />
+  <meta name="theme-color" content="#050a1c" />
+
+  <!--
+    הערכה נקבעת כאן, לפני כל CSS וכל רינדור.
+
+    בלי זה יש הבזק: ה-HTML מגיע עם ‎data-theme="neon", והסקריפט
+    שמחזיר משתמש שבחר "בהיר" רץ רק אחרי שהדף כבר נצבע כהה. סקריפט
+    חוסם בן שמונה שורות ב-head הוא המחיר הנכון כאן.
+  -->
+  <script>
+    (() => {
+      const BAR = { light: "#f4f6fa", dark: "#080d14", neon: "#050a1c" };
+      let t = "neon";                       // העיצוב החדש הוא ברירת המחדל
+      try {
+        const saved = localStorage.getItem("trip:theme");
+        if (saved && BAR[saved]) t = saved;
+      } catch { /* אחסון חסום — נשארים עם ברירת המחדל */ }
+      document.documentElement.dataset.theme = t;
+      document.querySelector('meta[name="theme-color"]')?.setAttribute("content", BAR[t]);
+    })();
+  </script>
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="הטיולים שלי" />
@@ -834,6 +853,14 @@
 <!-- חירום. אדום, תמיד גלוי, ובצד הנגדי לעוזר כדי שלא ילחצו עליו
      בטעות במקום על ✨. נראה גם לפני שנוצר טיול: אם צריך אמבולנס, זה
      לא הרגע שבו האפליקציה שואלת לאן נוסעים. -->
+<!-- חזרה למסך הבית. במרכז התחתית ובין הכפתורים הצדדיים: זו פעולת
+     הניווט המרכזית באפליקציה, והיא חייבת להיות באותו מקום בכל מסך. -->
+<button class="fab fab--home2" id="homeFab" title="חזרה למסך הבית"
+        aria-label="חזרה למסך הבית">
+  <span class="fab__icon" aria-hidden="true">⊞</span>
+  <span class="fab__text">בית</span>
+</button>
+
 <button class="fab fab--sos" id="sosBtn" title="מוקדי חירום ומיקום"
         aria-label="חירום" aria-haspopup="dialog">
   <span class="fab__icon" aria-hidden="true">🆘</span>

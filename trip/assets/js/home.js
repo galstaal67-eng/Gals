@@ -40,16 +40,50 @@ const TripHome = (() => {
    * ‎phase קושר קבוצה לשלב בטיול, וזה מה שקובע מי מודגש.
    */
   const GROUPS = [
+    /*
+     * מבט על הוא ריבוע בפני עצמו, ולא פריט בתוך "התכנון".
+     *
+     * הוא אינו קטגוריה אלא **הטיול עצמו** — מה שרוצים לראות ראשון
+     * כשפותחים את האפליקציה. אין לו תת-קטגוריות, ולכן הקשה עליו
+     * נכנסת מיד במקום לפרוש רשימה. הוא נפרש על כל הרוחב בראש המסך,
+     * כי זו גם התשובה לשאלה "איפה אנחנו בטיול" וגם הדרך פנימה.
+     */
+    {
+      id: "overview",
+      name: "מבט על",
+      line: "הטיול כולו, יום אחר יום",
+      shape: "globe",
+      grad: ["#4fd4e8", "#3f7ff0"],
+      phase: null,
+      go: "over",
+      tab: null,                 /* מבט על יושב מעל הלשוניות, לא בתוכן */
+      items: [],
+    },
+    /*
+     * טיסות, מאותה סיבה: זה לא "קטגוריה" אלא דבר אחד שמחפשים בשעה
+     * מדויקת — מתי ההמראה, מאיזה טרמינל, ואיפה כרטיס העלייה. תפריט
+     * ביניים בדרך לשם הוא חיכוך בדיוק ברגע הלא נכון.
+     */
+    {
+      id: "flights",
+      name: "טיסות",
+      line: "הלוך, חזור וכרטיסי העלייה",
+      shape: "dart",
+      grad: ["#5b8cf7", "#6c5cf0"],
+      phase: null,
+      go: "flights",
+      tab: "tab-flights",
+      items: [],
+    },
     {
       id: "plan",
       name: "התכנון",
       line: "לאן, מתי, ומה עושים בכל יום",
-      shape: "globe",
-      grad: ["#4fd4e8", "#3f7ff0"],
+      shape: "strip",
+      grad: ["#7ae8b8", "#3fc9d8"],
       phase: "planning",
-      go: "over",
+      go: "route",
       items: [
-        { id: "over",  tab: null,         name: "מבט על" },
         { id: "route", tab: "tab-route",  name: "מסלול יומי" },
         { id: "map",   tab: "tab-map",    name: "מפה" },
         { id: "cost",  tab: "tab-cost",   name: "תכנון עלויות" },
@@ -64,9 +98,8 @@ const TripHome = (() => {
       phase: "before",
       go: "info",
       items: [
-        { id: "info",    tab: "tab-info",    name: "מידע וציוד" },
-        { id: "docs",    tab: "tab-docs",    name: "מסמכים" },
-        { id: "flights", tab: "tab-flights", name: "טיסות" },
+        { id: "info", tab: "tab-info", name: "מידע וציוד" },
+        { id: "docs", tab: "tab-docs", name: "מסמכים" },
       ],
     },
     {
@@ -100,7 +133,12 @@ const TripHome = (() => {
   ];
 
   /* כל הפריטים בשטוח — כדי למצוא אחד לפי מזהה */
-  const ALL = GROUPS.flatMap((g) => g.items.map((x) => ({ ...x, group: g.id })));
+  /* כולל ריבוע בלי תת-קטגוריות: הקשה עליו צריכה למצוא יעד */
+  const ALL = GROUPS.flatMap((g) =>
+    g.items.length
+      ? g.items.map((x) => ({ ...x, group: g.id }))
+      : [{ id: g.go, tab: g.tab ?? null, name: g.name, group: g.id }]
+  );
 
   /*
    * הצורות, בשפה של התמונה: מילוי גרדיאנט וקווים דקיקים מעליו.
@@ -130,6 +168,18 @@ const TripHome = (() => {
     bubble: `
       <path d="M20 26h58v38H46L30 80V64h-10z" fill="url(#g)"/>
       <g class="hm__ln"><path d="M33 40h32M33 51h22"/></g>`,
+    /* מטוס נייר */
+    dart: `
+      <path d="M18 58L82 22 62 82 48 62z" fill="url(#g)"/>
+      <g class="hm__ln"><path d="M82 22L48 62M48 62l14 20"/></g>`,
+    /* רצועת מפה מקופלת, עם ✕ שמסמן יעד */
+    strip: `
+      <path d="M30 18h40v64H30z" fill="url(#g)"/>
+      <g class="hm__ln">
+        <path d="M30 34h40M30 50h40M30 66h40"/>
+        <path d="M40 18v64M56 18v64"/>
+        <path d="M58 24l6 6M64 24l-6 6"/>
+      </g>`,
   };
 
   let host = null;      // { onPick, badgeOf, phaseOf, currentOf }
@@ -148,9 +198,21 @@ const TripHome = (() => {
   function groupHTML(g) {
     const [a, b] = g.grad;
     const gid = `hm-${g.id}`;
-    const hot = host?.phaseOf?.() === g.phase;
-    const here = g.items.some((x) => x.id === host?.currentOf?.());
-    const open = openId === g.id || (openId === null && (hot || here));
+    const solo = !g.items.length;            // ריבוע בלי תת-קטגוריות
+    const hot = g.phase !== null && host?.phaseOf?.() === g.phase;
+    const here = g.items.some((x) => x.id === host?.currentOf?.())
+      || (solo && g.go === host?.currentOf?.());
+
+    /*
+     * ריבוע **אחד** פתוח, לא שניים.
+     *
+     * הגרסה הראשונה פתחה גם את ריבוע השלב וגם את זה שמכיל את המסך
+     * שחזרנו ממנו, ואז "מצב הבית" נראה אחרת בכל חזרה. השלב מנצח:
+     * הוא התשובה לשאלה "מה עכשיו", וההקשר של מאיפה חזרתי כבר מסומן
+     * בשורה עצמה.
+     */
+    const anyHot = GROUPS.some((x) => x.phase !== null && host?.phaseOf?.() === x.phase);
+    const open = !solo && (openId === g.id || (openId === null && (hot || (!anyHot && here))));
 
     /* הסכום של הסימונים שבפנים, כדי שריבוע סגור לא יסתיר שמחכים לו */
     const sum = g.items.reduce((n, x) => n + (host?.badgeOf?.(x) || 0), 0);
@@ -171,7 +233,7 @@ const TripHome = (() => {
       <section class="hm__sq${hot ? " is-hot" : ""}${here ? " is-here" : ""}${open ? " is-open" : ""}"
                style="--a:${a};--b:${b}">
         <button type="button" class="hm__head"
-                ${open ? `data-home-go="${esc(g.go)}"` : `data-home-open="${esc(g.id)}"`}>
+                ${solo || open ? `data-home-go="${esc(g.go)}"` : `data-home-open="${esc(g.id)}"`}>
           <span class="hm__art" aria-hidden="true">
             <svg viewBox="0 0 100 100" role="presentation">
               <defs><linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1">
@@ -243,11 +305,33 @@ const TripHome = (() => {
       host.onPick?.(item);
     });
 
+    /* שני הכפתורים עושים את אותו דבר: ⊞ בכותרת ו"בית" הצף למטה.
+       הצף הוא העיקרי — הכותרת נגללת, והוא לא. */
     $("#homeBtn")?.addEventListener("click", () => (open ? hide() : show()));
+    $("#homeFab")?.addEventListener("click", () => (open ? hide() : show()));
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && open) hide(); });
   }
 
-  return { init, show, hide, paint, GROUPS, ALL, isOpen: () => open };
+  /**
+   * מסך הבית הוא נקודת הפתיחה.
+   *
+   * ── למה לא תמיד ──
+   * מי שחוזר לאפליקציה באמצע יום טיול, או מי שהגיע מקישור הזמנה,
+   * לא צריך לעבור דרך תפריט. לכן הפתיחה האוטומטית היא פעם אחת
+   * לכניסה — ולא בכל טעינה מחדש של אותה כניסה.
+   */
+  const SEEN = "home:seen";
+
+  function openFirst() {
+    try {
+      if (sessionStorage.getItem(SEEN)) return false;
+      sessionStorage.setItem(SEEN, "1");
+    } catch { /* אחסון חסום — נפתח, וזה בסדר */ }
+    show();
+    return true;
+  }
+
+  return { init, show, hide, paint, openFirst, GROUPS, ALL, isOpen: () => open };
 })();
 
 if (typeof window !== "undefined") window.TripHome = TripHome;

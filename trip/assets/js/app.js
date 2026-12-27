@@ -71,10 +71,32 @@
   /*  אחסון מקומי                                                         */
   /* ==================================================================== */
 
+  /*
+   * ── הערכה יושבת במפתח משלה, ולא בתוך מצב הטיול ──
+   *
+   * ‎storeKey הוא ‎trip:<id>:v1, כלומר המצב נשמר **לכל טיול בנפרד**,
+   * ו-state נטען מחדש בכל מעבר טיול. התוצאה: מי שבחר ערכה בטיול אחד
+   * ראה אותה מתאפסת ברגע שעבר לטיול אחר. ערכת צבעים היא העדפה של
+   * האדם ושל המסך שלו, ואין לה שום קשר לטיול שפתוח.
+   *
+   * המפתח נקרא גם בסקריפט שב-head, לפני הצביעה הראשונה.
+   */
+  const THEME_KEY = "trip:theme";
+
+  /* רשימה מילולית ולא נגזרת מ-THEMES: readTheme נקרא מתוך load()
+     בזמן האתחול, ו-THEMES מוכרז אחריו. אותן שלוש מופיעות גם
+     בסקריפט שב-head, שרץ לפני כל קובץ JS. */
+  const THEME_KEYS = ["light", "dark", "neon"];
+
   const DEFAULT_STATE = {
-    /* בהיר כברירת מחדל. רוב השימוש הוא בחוץ ובאור יום — שם מסך כהה
-       נקרא פחות טוב, לא יותר. הכפתור בסרגל מחליף, והבחירה נשמרת. */
-    theme: "light",
+    /*
+     * ברירת המחדל היא ניאון — העיצוב החדש הוא העיצוב.
+     *
+     * השדה נשאר כאן כדי שמצב ישן שנטען לא יישבר, אבל מקור האמת הוא
+     * ‎THEME_KEY. בהיר וכהה נשארים זמינים בכפתור: מי שקורא בשמש
+     * צריך אותם, וזה לא השתנה.
+     */
+    theme: "neon",
     rates: { "₾": 1.33, "$": 3.45, "€": 4.00, "£": 4.65, "₪": 1 },
     people: [
       { name: "גל",  group: 1 },
@@ -91,12 +113,36 @@
 
   let state = load();
 
+  /**
+   * הערכה הפעילה.
+   *
+   * המפתח הגלובלי קודם לכל. בהיעדרו — ניאון, בלי להסתכל על מה
+   * שנשמר פעם במצב של טיול כלשהו: "העיצוב החדש מחליף את הקיים"
+   * פירושו שגם מי שכבר השתמש באפליקציה מקבל אותו, ולא רק מי שפותח
+   * אותה היום בפעם הראשונה. הקשה אחת על הכפתור מחזירה כל ערכה.
+   */
+  function readTheme() {
+    try {
+      const v = localStorage.getItem(THEME_KEY);
+      if (v && THEME_KEYS.includes(v)) return v;
+    } catch { /* אחסון חסום */ }
+    return "neon";
+  }
+
   function load() {
     try {
       const raw = localStorage.getItem(storeKey());
-      if (!raw) return structuredClone(DEFAULT_STATE);
+      if (!raw) {
+        const fresh = structuredClone(DEFAULT_STATE);
+        fresh.theme = readTheme();
+        return fresh;
+      }
       const parsed = JSON.parse(raw);
-      return Object.assign(structuredClone(DEFAULT_STATE), parsed);
+      const out = Object.assign(structuredClone(DEFAULT_STATE), parsed);
+      /* ‎state נטען מחדש בכל מעבר טיול, ובלי זה הערכה הייתה מתאפסת
+         למה שנשמר פעם בטיול ההוא */
+      out.theme = readTheme();
+      return out;
     } catch (err) {
       console.warn("שחזור הנתונים נכשל, מתחילים מחדש:", err);
       return structuredClone(DEFAULT_STATE);
@@ -133,6 +179,7 @@
   function applyTheme() {
     const now = themeAt(state.theme);
     document.documentElement.dataset.theme = now.k;
+    try { localStorage.setItem(THEME_KEY, now.k); } catch { /* אחסון חסום */ }
 
     const next = THEMES[(THEMES.indexOf(now) + 1) % THEMES.length];
     const btn = $("#themeToggle");
@@ -8490,6 +8537,8 @@ ${[marks, line].filter(Boolean).join("\n")}
     TripSOS.resume();
     markSOS();
     initHome();
+    /* מסך הבית הוא המסך הראשון. ראו TripHome.openFirst. */
+    if (TRIP) TripHome.openFirst();
     if (typeof TripAbout !== "undefined") TripAbout.init();
     if (typeof TripChat !== "undefined") {
       TripChat.init({
