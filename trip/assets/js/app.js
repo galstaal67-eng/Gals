@@ -212,7 +212,40 @@
 
   const tabs = $$(".tab");
 
+  /* --------------------- "מבט על" כמסך בפני עצמו --------------------- */
+
+  /*
+   * ── מה השתנה ──
+   * ‎#journey — מבט העל, בוחר הימים ופס המצב — היה תמיד גלוי מעל
+   * סרגל הלשוניות, בכל מסך. מרגע שסרגל הלשוניות ירד וכל תת-קטגוריה
+   * פותחת חלון משלה, גם הוא חייב להיות חלון: "מבט על" הוא פריט
+   * בריבוע, לא כותרת קבועה מעל כל דבר אחר.
+   *
+   * זה גם מה שמונע את המצב המוזר שבו פותחים "מסמכים" ורואים מעליהם
+   * את תרשים היום.
+   */
+
+  /** האם מסך מבט העל הוא זה שפתוח כרגע */
+  let onOverview = false;
+
+  function showOverview() {
+    onOverview = true;
+    $("#journey")?.removeAttribute("hidden");
+    /* אף לשונית אינה פעילה: המסכים האחרים נסגרים */
+    tabs.forEach((t) => {
+      t.setAttribute("aria-selected", "false");
+      $("#" + t.getAttribute("aria-controls"))?.classList.remove("is-active");
+    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function hideOverview() {
+    onOverview = false;
+    $("#journey")?.setAttribute("hidden", "");
+  }
+
   function selectTab(tabEl) {
+    hideOverview();
     tabs.forEach((t) => {
       const on = t === tabEl;
       t.setAttribute("aria-selected", String(on));
@@ -7228,6 +7261,7 @@ ${[marks, line].filter(Boolean).join("\n")}
   /** מזהה הפרק שפתוח עכשיו, בשפה של מסך הבית */
   function homeCurrent() {
     if (TripHome?.isOpen?.()) return null;
+    if (onOverview) return "over";
     const on = tabs.find((t) => t.getAttribute("aria-selected") === "true");
     const byTab = TripHome.ALL.find((x) => x.tab === on?.id);
     return byTab?.id || null;
@@ -7304,11 +7338,7 @@ ${[marks, line].filter(Boolean).join("\n")}
       onPick(item) {
         /* שני פריטים אינם לשוניות: מבט העל יושב מעליהן, ו"מי בטיול"
            הוא חלון. השאר הם בחירת לשונית פשוטה. */
-        if (item.id === "over") {
-          selectTab($("#tab-route"));
-          $(".overview")?.scrollIntoView({ behavior: "smooth", block: "start" });
-          return;
-        }
+        if (item.id === "over") return showOverview();
         if (item.id === "people") return openPeople(TripStore.activeId());
         if (item.id === "sos") return openSOS();
 
@@ -8540,8 +8570,8 @@ ${[marks, line].filter(Boolean).join("\n")}
     TripSOS.resume();
     markSOS();
     initHome();
-    /* מסך הבית הוא המסך הראשון. ראו TripHome.openFirst. */
-    if (TRIP) TripHome.openFirst();
+    /* מאחורי מסך הבית עומד מבט העל, ולא לשונית אקראית */
+    if (TRIP) { showOverview(); TripHome.openFirst(); }
     if (typeof TripAbout !== "undefined") TripAbout.init();
     if (typeof TripChat !== "undefined") {
       TripChat.init({
