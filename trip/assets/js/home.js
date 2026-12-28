@@ -260,6 +260,11 @@ const TripHome = (() => {
     }
   }
 
+  /** רשומת היסטוריה אחת לכל כניסה למסך, כדי ש"אחורה" יחזיר הביתה */
+  function pushScreen(id) {
+    try { history.pushState({ tripScreen: id }, ""); } catch {}
+  }
+
   function show() {
     const ov = $("#homeView");
     if (!ov) return;
@@ -301,11 +306,26 @@ const TripHome = (() => {
       const item = ALL.find((x) => x.id === go.dataset.homeGo);
       if (!item) return;
       hide();
+      pushScreen(item.id);
       host.onPick?.(item);
     });
 
     /* שני הכפתורים עושים את אותו דבר: ⊞ בכותרת ו"בית" הצף למטה.
        הצף הוא העיקרי — הכותרת נגללת, והוא לא. */
+    /*
+     * ── "אחורה" של הטלפון חוזר הביתה ──
+     *
+     * באנדרואיד חוזרים אחורה במחווה או בכפתור המערכת, לא בכפתור
+     * שבתוך הדף. בלי הרשומה שנדחפת בכניסה למסך, ה"אחורה" הזה מצא
+     * את הדף שלפני האפליקציה — כלומר **זרק את המשתמש החוצה** באמצע
+     * הטיול, במקום להחזיר אותו לריבועים.
+     *
+     * כל כניסה למסך דוחפת רשומה אחת; כל "אחורה" צורך אחת ומחזיר
+     * הביתה. מהבית עצמו "אחורה" יוצא מהאפליקציה, כמצופה, כי אין
+     * שם מה לדחוף. המחסנית מתרוקנת מעצמה, ואין מלכודת.
+     */
+    window.addEventListener("popstate", () => show());
+
     $("#homeBtn")?.addEventListener("click", () => (open ? hide() : show()));
     $("#homeFab")?.addEventListener("click", () => (open ? hide() : show()));
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && open) hide(); });
