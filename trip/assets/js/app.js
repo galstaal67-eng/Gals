@@ -8570,8 +8570,15 @@ ${[marks, line].filter(Boolean).join("\n")}
     TripSOS.resume();
     markSOS();
     initHome();
-    /* מאחורי מסך הבית עומד מבט העל, ולא לשונית אקראית */
-    if (TRIP) { showOverview(); TripHome.openFirst(); }
+    /* מאחורי מסך הבית עומד מבט העל, ולא לשונית אקראית.
+
+       ‎TripHome נבדק: אם home.js לא נטען — רשת שנפלה, מטמון חסר —
+       האפליקציה עדיין צריכה לעלות ולהציג את הטיול, ולא להישבר
+       באתחול בגלל מודול ניווט אחד. */
+    if (TRIP) {
+      showOverview();
+      if (typeof TripHome !== "undefined") TripHome.openFirst();
+    }
     if (typeof TripAbout !== "undefined") TripAbout.init();
     if (typeof TripChat !== "undefined") {
       TripChat.init({
