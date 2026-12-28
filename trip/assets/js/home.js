@@ -249,6 +249,15 @@ const TripHome = (() => {
     box.innerHTML = GROUPS.map(groupHTML).join("");
     const sub = $("#homeSub");
     if (sub) sub.textContent = host?.subtitle?.() || "";
+
+    /* גרסה + האם ה-Service Worker אכן שולט בדף. שתי העובדות שצריך
+       כדי לדעת אם מכשיר מריץ את מה שנפרס, או עותק ישן מהמטמון. */
+    const b = $("#homeBuild");
+    if (b) {
+      const v = document.querySelector('meta[name="build"]')?.content || "?";
+      const sw = navigator.serviceWorker?.controller ? "מקוון" : "ללא SW";
+      b.textContent = `גרסה ${v} · ${sw}`;
+    }
   }
 
   function show() {

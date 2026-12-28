@@ -6297,6 +6297,26 @@ ${[marks, line].filter(Boolean).join("\n")}
       </div>`;
   }
 
+  /*
+   * ── גרסה חדשה נכנסת לתוקף מיד ──
+   *
+   * ה-Service Worker קורא skipWaiting ו-clients.claim, ולכן גרסה חדשה
+   * משתלטת על הדף שכבר פתוח. אבל הדף עצמו ממשיך להריץ את ה-JS הישן
+   * שנטען לפני כן, ולכן תיקון שנפרס נראה למשתמש כאילו לא נפרס: הקובץ
+   * החדש במטמון, הקוד הישן בזיכרון.
+   *
+   * ‎controllerchange נורה בדיוק ברגע ההשתלטות. טעינה אחת, ולא יותר
+   * מאחת (‎swapped), מיישרת את הדף עם הקוד שהוא כבר מגיש.
+   */
+  if ("serviceWorker" in navigator) {
+    let swapped = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (swapped) return;
+      swapped = true;
+      location.reload();
+    });
+  }
+
   /* לחיצה על ההתראה פותחת את היום שהיא דיברה עליו */
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.addEventListener("message", (e) => {

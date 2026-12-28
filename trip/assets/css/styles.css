@@ -5805,3 +5805,13 @@ body.is-home .fab { display: none; }
 
 /* מבט העל הוא עכשיו מסך, לא כותרת קבועה מעל כל מסך אחר */
 .journey[hidden] { display: none; }
+
+/* חותמת הגרסה במסך הבית: קריאה כשמחפשים אותה, שקופה כשלא */
+.hm__build {
+  margin: 1.1rem 0 0;
+  text-align: center;
+  font-size: .68rem;
+  color: var(--txt-mute);
+  opacity: .55;
+  letter-spacing: .02em;
+}

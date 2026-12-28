@@ -10,6 +10,7 @@
   <!-- מתעדכן ב-applyTheme לפי הערכה שנבחרה באפליקציה, ולא לפי
        העדפת מערכת ההפעלה: למשתמש יש כאן מתג משלו -->
   <meta name="theme-color" content="#050a1c" />
+  <meta name="build" content="v21" />
 
   <!--
     הערכה נקבעת כאן, לפני כל CSS וכל רינדור.
@@ -356,6 +357,10 @@
         <button class="hm__x" data-home-close aria-label="סגירה">✕</button>
       </div>
       <div class="hm__grid" id="homeGrid"></div>
+      <!-- חותמת הגרסה. קיימת כדי שאפשר יהיה לדעת מה בדיוק רץ במכשיר:
+           "זה לא עובד" הופך ל"כתוב כאן v21", וזה הבדל בין ניחוש לעובדה.
+           מתעדכנת יחד עם CACHE ב-sw.js. -->
+      <p class="hm__build" id="homeBuild"></p>
     </div>
   </div>
 
